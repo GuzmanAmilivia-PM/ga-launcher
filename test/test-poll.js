@@ -26,7 +26,7 @@ function montar(cfg) {
   // La clave: vacia o no DURANTE la carga del archivo segun cfg.token (ver
   // abajo); despues del arranque hay clave, salvo cfg.sinClave. loadData no
   // sale sin clave (24/09/2026).
-  var estado = { renders: [], pedidos: [], guardados: [], ahora: AHORA0, token: cfg.token ? 'tok' : '' };
+  var estado = { renders: [], pedidos: [], guardados: [], timers: [], ahora: AHORA0, token: cfg.token ? 'tok' : '' };
   function elemento() {
     var e = { style: {}, innerHTML: '', textContent: '', classList: { add: function () {}, contains: function () { return true; }, toggle: function () {} }, addEventListener: function () {}, appendChild: function () {}, onclick: null };
     return e;
@@ -45,7 +45,12 @@ function montar(cfg) {
     // Date con constructor real: mercadoAbierto hace `new Date(ms)`.
     Date: (function () { function D(ms) { return new DateReal(ms); } D.now = function () { return estado.ahora; }; D.UTC = DateReal.UTC; return D; })(),
     JSON: JSON,
-    setInterval: function () {}, setTimeout: function () {},
+    // Los temporizadores de arranque.js se GUARDAN en vez de correr (5/12/2026):
+    // el reintento de una respuesta `refrescando` es un setTimeout, y el test
+    // lo dispara a mano (dispararReintento, abajo) para no esperar 3 s de verdad.
+    setInterval: function () {},
+    setTimeout: function (f, ms) { estado.timers.push({ f: f, ms: ms, vivo: true }); return estado.timers.length; },
+    clearTimeout: function (id) { if (id && estado.timers[id - 1]) estado.timers[id - 1].vivo = false; },
     // globals de nucleo.js / graficos.js que arranque usa
     fullSerie: cfg.serieInicial || [],
     lastData: null,
@@ -131,7 +136,19 @@ function montar(cfg) {
     ' estadoCarga: function () { return { seq: cargaSeq, aceptada: cargaAceptada, actualizando: datosActualizando }; } };');
   estado.api = fn.apply(null, nombres.map(function (n) { return ctx[n]; }));
   estado.token = cfg.sinClave ? '' : 'tok';
+  estado.doc = ctx.document;
   return estado;
+}
+// Los reintentos pendientes (los setTimeout de 3, 5 u 8 s que siguen vivos) y
+// como dispararlos: el ultimo programado, que es el unico que puede valer.
+function reintentosPendientes(m) {
+  return m.timers.filter(function (t) { return t.vivo && (t.ms === 3000 || t.ms === 5000 || t.ms === 8000); });
+}
+function dispararReintento(m) {
+  var p = reintentosPendientes(m);
+  var t = p[p.length - 1];
+  t.vivo = false;
+  t.f();
 }
 
 function esperar() { return new Promise(function (r) { setTimeout(r, 60); }); }
@@ -310,6 +327,64 @@ var LITE_CAMBIO = { total: 111, cuentas: [{ nombre: 'CS', valor: 111 }], liquide
   var ec = m.api.estadoCarga();
   ok(ec.seq === 1 && ec.aceptada === 1, 'el pedido del arranque es el numero 1 y queda aceptado: ' + JSON.stringify(ec));
   ok(ec.actualizando === false, 'y su respuesta apaga "updating" (antes quedaba prendido hasta el sondeo siguiente)');
+
+  console.log('\nN) el servidor avisa que mando algo viejo: se vuelve a preguntar a los segundos (5/12/2026)');
+  // "Por que demora tanto en actualizar el total value": el Worker contesta al
+  // instante con lo guardado y arma el nuevo atras; la app lo veia recien en
+  // el sondeo siguiente (1 min con la bolsa abierta, 5 cerrada).
+  // Una copia por uso: la app le SACA la marca al objeto que recibe.
+  var viejoMarcado = function () { return Object.assign({}, COMPLETO, { total: 100, actualizado: 'v1', refrescando: true }); };
+  var FRESCO = { total: 123, cuentas: [{ nombre: 'CS', valor: 123 }], liquidez: 5, actualizado: 'v2', lite: true };
+  m = montar({ respuestas: [viejoMarcado(), FRESCO] });
+  m.api.loadData();
+  await esperar();
+  ok(m.renders.length === 1 && m.renders[0].total === 100, 'lo viejo se pinta igual, al instante');
+  ok(m.renders[0].refrescando === undefined && m.guardados[0].refrescando === undefined, 'la marca no llega al render ni al cache local');
+  ok(m.api.estadoCarga().actualizando === true, '"updating" sigue prendido: el numero bueno todavia no llego');
+  var pend = reintentosPendientes(m);
+  ok(pend.length === 1 && pend[0].ms === 3000, 'queda UN reintento programado, a los 3 s: ' + pend.map(function (t) { return t.ms; }).join(','));
+  dispararReintento(m);
+  await esperar();
+  ok(m.pedidos.length === 2 && m.pedidos[1] && m.pedidos[1].lite === true, 'el reintento pide lite (la serie ya vino)');
+  ok(m.renders.length === 2 && m.renders[1].total === 123, 'y pinta el total nuevo');
+  ok(m.api.estadoCarga().actualizando === false && reintentosPendientes(m).length === 0, 'con la respuesta fresca se apaga "updating" y no queda nada programado');
+
+  console.log('\nN2) si sigue viejo insiste a los 5 y a los 8 s, y despues se rinde (el sondeo normal sigue)');
+  var marcado = function (a) { return { total: 100, cuentas: [{ nombre: 'CS', valor: 100 }], liquidez: 5, actualizado: a, lite: true, refrescando: true }; };
+  m = montar({ respuestas: [viejoMarcado(), marcado('w2'), marcado('w3'), marcado('w4'), marcado('w5')] });
+  m.api.loadData();
+  await esperar();
+  var esperas = [];
+  for (var iN = 0; iN < 3; iN++) {
+    esperas.push(reintentosPendientes(m)[0].ms);
+    dispararReintento(m);
+    await esperar();
+  }
+  ok(esperas.join(',') === '3000,5000,8000', 'las tres esperas: ' + esperas.join(','));
+  ok(m.pedidos.length === 4 && reintentosPendientes(m).length === 0, 'cuatro pedidos en total y ninguno mas programado: ' + m.pedidos.length);
+  ok(m.api.estadoCarga().actualizando === false, 'al rendirse apaga "updating"');
+  ok(m.renders.length === 1, 'y como nada cambio, no repinto ni una vez de mas');
+  m.api.loadData();                     // el sondeo del minuto, todavia viejo
+  await esperar();
+  ok(reintentosPendientes(m).length === 0, 'el sondeo siguiente, si sigue viejo, no reabre la tanda de reintentos');
+
+  console.log('\nN3) un pedido que sale en el medio manda; y en segundo plano no se pide');
+  m = montar({ respuestas: [viejoMarcado(), Object.assign({}, FRESCO), Object.assign({}, FRESCO)] });
+  m.api.loadData();
+  await esperar();
+  var viejoTimer = reintentosPendientes(m)[0];
+  m.api.loadData();                     // una compra, o volver a la app
+  await esperar();
+  viejoTimer.f();                       // el reintento viejo llega tarde
+  await esperar();
+  ok(m.pedidos.length === 2, 'el reintento de un pedido que ya fue superado no pide nada: ' + m.pedidos.length);
+  m = montar({ respuestas: [viejoMarcado(), Object.assign({}, FRESCO)] });
+  m.api.loadData();
+  await esperar();
+  m.doc.visibilityState = 'hidden';
+  dispararReintento(m);
+  await esperar();
+  ok(m.pedidos.length === 1 && m.api.estadoCarga().actualizando === false, 'con la app en segundo plano no pide, y no deja "updating" colgado');
 
   console.log('\n' + asserts + ' asserts, ' + fallos + ' fallas');
   process.exit(fallos ? 1 : 0);

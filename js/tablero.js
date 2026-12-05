@@ -905,9 +905,17 @@ return 'https://assets.parqet.com/logos/symbol/' + encodeURIComponent(sym);
 }
 // Si el logo no carga (dominio sin logo, cripto fuera del set, sin red), se
 // cae a las iniciales de siempre — nunca queda un hueco vacio.
+// Y se le avisa al service worker (5/12/2026): desde hoy los logos quedan
+// guardados en el telefono (sw.js, LOGOS) y el no puede distinguir un logo de
+// un error — la respuesta de esos servidores le llega cerrada. El aviso borra
+// la copia, asi la proxima vez se vuelve a pedir en vez de quedar rota.
 function _sinLogo(img) {
 img.style.display = 'none';
 if (img.nextElementSibling) img.nextElementSibling.style.display = 'flex';
+try {
+  var sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+  if (sw && img.src) sw.postMessage({ logoRoto: img.src });
+} catch (e) {}
 }
 // Engancha el fallback de cada logo recien pintado. Va por JS y no por un
 // atributo `onerror` en el HTML porque la politica de contenido no permite

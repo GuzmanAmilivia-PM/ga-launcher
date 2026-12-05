@@ -1,6 +1,6 @@
 // Service worker: cachea el "cascarón" de la app para carga instantánea.
 // Los datos (POST a la API) nunca se cachean.
-var CACHE = 'ga-pwa-v265';
+var CACHE = 'ga-pwa-v266';
 // './' y NO también './index.html' (24/09/2026): son la misma página, y con
 // las dos cada versión nueva la bajaba dos veces (50 KB de más). Quien pida
 // index.html por su nombre recibe './' (ver el fetch, abajo).
@@ -20,6 +20,46 @@ var ESTABLES = 'ga-estables-v1';
 var ASSETS_ESTABLES = ['./fonts/manrope.woff2',
   './fonts/montserrat-700.woff2', './logo-menu.png', './logo-marca.png',
   './apple-touch-icon.png', './icon-512.png', './favicon.png'];
+
+// Los LOGOS de las acciones y las criptos (5/12/2026, pedido de Guzman: "los
+// logos del watchlist tambien demoran en cargar"). No son nuestros: salen de
+// tres servidores ajenos (los mismos del img-src de index.html), cada uno
+// tarda 0,3-0,5 s medidos, y el que mas se usa deja que el telefono lo guarde
+// solo 24 horas — asi que se bajaban de nuevo casi todos los dias, uno por
+// fila. Ahora el primero que carga queda aca y los siguientes salen sin red.
+// Cajon propio, que NO se renueva con CACHE (igual que ESTABLES) y cuyo
+// nombre tampoco empieza con 'ga-pwa-'. Si un dia hay que tirarlos todos, se
+// sube a 'ga-logos-v2'.
+//
+// Esos servidores no mandan permiso de lectura (CORS), asi que la respuesta
+// llega "opaca": se puede guardar y mostrar, pero desde aca NO se puede saber
+// si es el logo o un error 404. Por eso el que avisa es la pagina: cuando una
+// imagen no carga (tablero.js, _sinLogo) manda `logoRoto` y la copia se borra.
+// Sin eso, un tropiezo de un dia del proveedor dejaria esa accion con las
+// iniciales para siempre.
+var LOGOS = 'ga-logos-v1';
+function esLogo(url) {
+  return url.protocol === 'https:' && (url.hostname === 'assets.parqet.com' ||
+    url.hostname === 'assets.coincap.io' || /\.finnhub\.io$/.test(url.hostname));
+}
+function logoGuardado(pedido) {
+  return caches.open(LOGOS).then(function (c) {
+    return c.match(pedido.url).then(function (hay) {
+      return hay || fetch(pedido).then(function (resp) {
+        if (resp && (resp.ok || resp.type === 'opaque')) c.put(pedido.url, resp.clone());
+        return resp;
+      });
+    });
+  });
+}
+self.addEventListener('message', function (e) {
+  var roto = e.data && e.data.logoRoto;
+  if (typeof roto !== 'string') return;
+  var url;
+  try { url = new URL(roto); } catch (err) { return; }
+  if (!esLogo(url)) return;
+  e.waitUntil(caches.open(LOGOS).then(function (c) { return c.delete(url.href); }));
+});
 
 // El shell se REVALIDA, no se rebaja entero (19/10/2026, pasada de
 // rendimiento). Con cache:'reload' cada version bajaba los 24 archivos de
@@ -41,7 +81,7 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== ESTABLES; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== ESTABLES && k !== LOGOS; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
@@ -80,6 +120,7 @@ self.addEventListener('notificationclick', function (e) {
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return; // la API es POST: siempre a la red
   var url = new URL(e.request.url);
+  if (esLogo(url)) { e.respondWith(logoGuardado(e.request)); return; }
   if (url.origin !== location.origin) return; // TradingView: red
   // Shell propio: CACHE-FIRST (R4). El shell esta VERSIONADO — cada
   // publicacion sube CACHE y la instalacion baja todos los ASSETS de nuevo —

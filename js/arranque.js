@@ -43,6 +43,18 @@ var avisoDelPoll = false;   // el banner del Inicio lo puso un poll fallido
 // volviera pintaba la posicion de antes y la guardaba— y nunca apagaba el
 // "updating" del renglon Today.
 var cargaSeq = 0, cargaAceptada = 0;
+// Volver a preguntar cuando el servidor avisa que mando algo viejo (5/12/2026,
+// pedido de Guzman: "por que demora tanto en actualizar el total value").
+// El Worker contesta al instante con lo que tiene guardado y arma el nuevo
+// por atras, que tarda 2 o 3 segundos; la app no se enteraba y lo veia recien
+// en el sondeo siguiente: un minuto con la bolsa abierta, cinco cerrada. Ahora
+// esa respuesta viaja marcada (`refrescando`, Datos.js del Worker) y se vuelve
+// a pedir a los 3 s; si sigue viejo, a los 5 y a los 8 mas. Tres intentos y
+// basta: si el recalculo no sale (Finnhub caido), el sondeo normal sigue ahi.
+// La cuenta se reinicia con la primera respuesta que NO viene marcada.
+// Tambien van aca arriba: el primer loadData sale antes de que corra el resto.
+var REINTENTOS_MS = [3000, 5000, 8000];
+var reintentosSeguidos = 0, reintentoTimer = null;
 
 var ultimaHuella = '';
 // Pintado instantáneo: al abrir se muestran los últimos datos vistos
@@ -246,6 +258,20 @@ bnbAutoSync();
     datosActualizando = false;
     pintarHoraDato(lastData);
   }
+  // El reintento de una respuesta marcada `refrescando` (ver REINTENTOS_MS).
+  // Mientras espera, "updating" queda prendido: lo que hay en pantalla todavia
+  // no es el numero bueno. Si en el medio salio otro pedido (una compra, el
+  // sondeo, volver a la app), ese manda y este no hace nada. Con la app en
+  // segundo plano no se pide: al volver, visibilitychange carga de nuevo.
+  function programarReintento(mio) {
+    clearTimeout(reintentoTimer);
+    var espera = REINTENTOS_MS[reintentosSeguidos++];
+    reintentoTimer = setTimeout(function () {
+      if (mio !== cargaSeq) return;
+      if (document.visibilityState !== 'visible') { finActualizando(); return; }
+      loadData();
+    }, espera);
+  }
   // El orden de las respuestas (24/09/2026, auditoria A14): loadData tiene una
   // docena de llamadores y ninguna guarda. Un poll que salio ANTES de una
   // compra y volvia DESPUES pintaba la posicion y el cash de antes de la
@@ -291,7 +317,16 @@ bnbAutoSync();
       }
       var t=document.getElementById('total'); if(t){ t.textContent='ERR: '+err.message; }
     }).withSuccessHandler(function(data){
-      if (mio === cargaSeq) finActualizando();
+      // La marca se saca ANTES de todo lo demas: no es un dato de la cartera,
+      // asi que no entra en la huella (repintaria por nada) ni en el cache
+      // local (el arranque siguiente no puede nacer "refrescando").
+      var refrescando = !!(data && data.refrescando);
+      if (data) delete data.refrescando;
+      if (!refrescando) reintentosSeguidos = 0;
+      if (mio === cargaSeq) {
+        if (refrescando && reintentosSeguidos < REINTENTOS_MS.length) programarReintento(mio);
+        else finActualizando();
+      }
       if (!data) return;
       if (mio < cargaAceptada) return;   // una respuesta vieja que llego tarde
       cargaAceptada = mio;
