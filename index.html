@@ -556,11 +556,17 @@
      notificacion al telefono (Web Push) aunque la app este cerrada.
      Sin titulo de pagina: es pestana de la barra, como las otras cuatro. -->
 <div id="view-watchlist" style="display:none">
-<div class="card">
+<!-- Solo en pantalla ancha (5/12/2026): el grafico grande del simbolo elegido.
+     Fuera del @media de escritorio .wld-solo es display:none, asi que en el
+     telefono estas dos cajas no existen a la vista (watchlist.js). -->
+<div class="card wld-solo" id="wlGrafico"></div>
+<div class="card" id="wlLista">
 <div class="cardhead"><h2>Watchlist</h2><button class="expandbtn" id="wlRefreshBtn" title="Refresh" aria-label="Refresh watchlist">&#8635;</button></div>
 <div id="wlAviso"></div>
 <div id="wlBody"><p class="loadingtxt">Loading...</p></div>
 </div>
+<!-- La ficha del simbolo elegido, tambien solo en pantalla ancha. -->
+<div class="card wld-solo" id="wlFicha"><div id="wlFichaCab"></div><div class="detfund" id="wlFichaFund"></div></div>
 <!-- Solo cuando hay algo que hacer (bucle de mejora, vuelta 2, 22/11/2026):
      nace oculta y pintarEstadoPush (watchlist.js) la muestra si falta permiso,
      esta bloqueada, el telefono no puede o la suscripcion se perdio. El "todo

@@ -729,6 +729,9 @@ button.backlink { background: none; border: 0; padding: 0; font-family: inherit;
    y no dependen de la tabla. */
 .wl-detalle { background: rgba(255,255,255,.025); border-radius: 12px; padding: 12px 12px 14px; margin: 0 0 10px; }
 html.light .wl-detalle { background: rgba(20,40,80,.035); }
+/* Las dos cajas de la Watchlist de escritorio (el grafico grande y la ficha)
+   no existen en el telefono: el @media de 1100px las vuelve a mostrar. */
+.wld-solo { display: none; }
 
 /* --- Trade --- */
 .tradeform label { display: block; color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 6px; }
@@ -1370,12 +1373,6 @@ a.galink { color: inherit; text-decoration: none; }
   .piewrap .pierow .lname { overflow: visible; text-overflow: clip; white-space: normal; }
   .piewrap .pierow .lpct { font-size: 13px; padding-left: 20px; }
 
-  /* --- Watchlist: la lista y, al costado, las notificaciones --- */
-  #view-watchlist {
-    display: grid; grid-template-columns: minmax(0,1.7fr) minmax(300px,1fr);
-    column-gap: 20px; align-items: start; max-width: 1240px;
-  }
-
   /* --- News: los bloques en dos columnas --- */
   #noticiasBody { columns: 2; column-gap: 20px; }
   #noticiasBody > * { break-inside: avoid; }
@@ -1393,6 +1390,76 @@ a.galink { color: inherit; text-decoration: none; }
   /* "Cash" ya esta en la tira de indicadores: el renglon del telefono
      la repetiria justo arriba, como pasaba con "Today". */
   .sweeppanel:first-child > p.cashline { display: none; }
+
+  /* --- La Watchlist en dos paneles (5/12/2026) ---
+     Pedido de Guzman con una captura de TradingView: el grafico grande a la
+     izquierda y, a la derecha, la lista (watchlist + cartera) con la ficha del
+     simbolo elegido debajo. La pantalla ocupa el alto de la ventana y lo que
+     se desplaza es la lista, no la pagina: asi el grafico no se va. El 66px
+     es el relleno de .mainarea (26 arriba + 40 abajo). Las filas .wld-* solo
+     las escribe renderWatchlistEscritorio (watchlist.js). */
+  #view-watchlist {
+    display: grid; grid-template-columns: minmax(0,1fr) 384px;
+    grid-template-rows: minmax(0,1fr) auto auto; gap: 14px;
+    height: calc(100vh - 66px); min-height: 560px;
+  }
+  #view-watchlist > .card { margin-bottom: 0; }
+  .wld-solo { display: block; }
+  #wlGrafico { grid-column: 1; grid-row: 1 / -1; padding: 0; overflow: hidden; min-height: 0; }
+  .wld-iframe { width: 100%; height: 100%; border: 0; display: block; }
+  #wlLista { grid-column: 2; grid-row: 1; min-height: 0; overflow-y: auto; padding: 14px 8px 8px; scrollbar-width: thin; }
+  #wlLista .cardhead { margin: 0 8px 8px; }
+  #wlFicha { grid-column: 2; grid-row: 2; max-height: 40vh; overflow-y: auto; padding: 16px; scrollbar-width: thin; }
+  #wlPushCard { grid-column: 2; grid-row: 3; }
+  .wld-cab, .wld-fila {
+    display: grid; grid-template-columns: minmax(0,1fr) 76px 64px 66px;
+    align-items: center; column-gap: 6px;
+  }
+  .wld-cab {
+    position: sticky; top: -14px; z-index: 2; background: var(--navy2);
+    padding: 8px 10px 7px; border-bottom: 1px solid var(--border);
+    font-size: 10.5px; font-weight: 700; color: var(--muted); letter-spacing: .04em;
+  }
+  .wld-cab span + span { text-align: right; }
+  .wld-sec {
+    display: flex; align-items: center; gap: 7px; width: 100%;
+    background: none; border: 0; cursor: pointer; font-family: inherit;
+    padding: 12px 10px 6px; color: var(--muted);
+    font-size: 10.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+  }
+  .wld-sec:hover { color: var(--text); }
+  .wld-chev { width: 6px; height: 6px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg); margin: -3px 2px 0; transition: transform .15s ease; }
+  .wld-sec[aria-expanded="false"] .wld-chev { transform: rotate(-45deg); margin-top: 0; }
+  .wld-cuenta { margin-left: auto; font-weight: 700; letter-spacing: 0; opacity: .7; }
+  .wld-fila {
+    position: relative; width: 100%; text-align: left; cursor: pointer;
+    background: none; border: 0; border-bottom: 1px solid var(--border);
+    color: var(--text); font-family: inherit; padding: 6px 10px; border-radius: 0;
+  }
+  .wld-fila:hover { background: rgba(255,255,255,.045); }
+  html.light .wld-fila:hover { background: rgba(20,40,80,.05); }
+  .wld-fila.sel { background: rgba(var(--gold-rgb),.13); box-shadow: inset 2px 0 0 var(--gold); }
+  .wld-fila:focus-visible, .wld-sec:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+  .wld-fila .holdcell { gap: 8px; min-width: 0; }
+  .wld-fila .holdav { width: 24px; height: 24px; font-size: 9px; }
+  .wld-fila .holdid { min-width: 0; }
+  .wld-fila .sym { font-size: 13px; font-weight: 800; }
+  .wld-fila .desc { display: none; }
+  .wld-n { text-align: right; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wld-campana { position: absolute; left: 3px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: var(--gold); }
+  .wld-fid .sym { font-size: 17px; font-weight: 800; }
+  .wld-fid .desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wld-fid .holdid { min-width: 0; }
+  .wld-fprecio { margin-top: 12px; display: flex; align-items: baseline; gap: 6px; }
+  .wld-fprecio b { font-size: 30px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .wld-fprecio span { font-size: 11px; font-weight: 700; color: var(--muted); }
+  .wld-fchg { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .wld-fnota, .wld-falerta { color: var(--muted); font-size: 11.5px; margin: 6px 0 0; }
+  .wld-fpos { margin-top: 14px; gap: 12px 20px; }
+  .wld-fpos b { font-size: 13.5px; }
+  .wld-fbot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .wld-fbot .ghostbtn { text-decoration: none; }
+  #wlFicha .wl-alertform { border-bottom: none; padding-bottom: 0; }
 }
 
 /* Las compras del fondo de Itaú, una por línea (13/09/2026). Mismo peso

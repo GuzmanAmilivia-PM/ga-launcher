@@ -213,6 +213,9 @@ if (vPos && vPos.style.display !== 'none') {
     detalleAbierto.det && posBody && posBody.contains(detalleAbierto.det);
   if (!detEnPosiciones) renderPosiciones();
 }
+// La Watchlist de escritorio lista tambien las posiciones (5/12/2026): con
+// precios nuevos se repinta, si esta a la vista (watchlist.js).
+if (typeof wlAlLlegarPrecios === 'function') wlAlLlegarPrecios();
 bnbAutoSync();
   } catch(e) {
     document.getElementById('total').textContent = '—';

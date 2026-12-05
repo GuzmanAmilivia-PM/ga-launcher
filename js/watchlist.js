@@ -101,6 +101,11 @@ function renderWatchlist(data) {
   // referencia viva haria que la proxima apertura intente cerrar un huerfano.
   wlFilaAbierta = null;
   wlPanelEl = null; wlPanelSym = null; wlPanelTipo = null;
+  // En pantalla ancha la pantalla es otra (5/12/2026): grafico grande a la
+  // izquierda y la lista a la derecha. En el telefono se sigue de largo y
+  // todo lo de abajo queda como estaba.
+  if (wlEsEscritorio()) { renderWatchlistEscritorio(data); pintarEstadoPush(); return; }
+  body.onclick = null; body.onkeydown = null;
   body.innerHTML = '';
   // Lo que se esta quitando (con su Undo vivo) no vuelve a aparecer si la
   // lista se repinta mientras tanto (el cache, un sondeo).
@@ -152,6 +157,333 @@ function renderWatchlist(data) {
   });
   pintarEstadoPush();
 }
+
+// ---------- Watchlist de escritorio: grafico + lista (5/12/2026) ----------
+// Pedido de Guzman, con una captura de TradingView: "en la version de pc
+// tendria que verse asi la watchlist [...] y a la derecha mis acciones para
+// poder ver todo desde ahi, y no tener que usar trading view". Dos paneles:
+// a la izquierda el grafico grande del simbolo elegido; a la derecha la lista
+// (Symbol / Last / Chg / Chg%) en secciones plegables —la watchlist y, debajo,
+// lo que hay en cartera por tipo— y la ficha del elegido. Elegir una fila
+// cambia grafico y ficha sin salir de la pantalla.
+//
+// SOLO en pantalla ancha: renderWatchlist entra aca si esEscritorio()
+// (paneles.js, el mismo umbral de 1100px del @media) y las dos cajas nuevas
+// (wlGrafico, wlFicha) nacen ocultas por CSS fuera de ese @media.
+//
+// El grafico es el widget "advanced chart" de TradingView, en el mismo iframe
+// sandboxeado que ya usa el detalle de una posicion (crearTvWidget): velas,
+// temporalidades, rangos y herramientas de dibujo ya vienen hechos y con datos
+// de mercado que la app no tiene (el Worker solo guarda cierres diarios).
+var WL_SECCIONES = [
+  { id: 'wl', titulo: 'Watchlist' },
+  { id: 'etf', titulo: 'ETFs' },
+  { id: 'accion', titulo: 'Stocks' },
+  { id: 'cripto', titulo: 'Crypto' }
+];
+var wlSelSym = null;      // el simbolo elegido
+var wlGraficoDe = null;   // de que simbolo (y tema) es el iframe vivo
+var wlFichaDe = null;     // de que simbolo son los indicadores pintados
+
+function wlEsEscritorio() { return typeof esEscritorio === 'function' && esEscritorio(); }
+
+function wlNum(v) {
+  if (v === null || v === undefined || v === '') return null;
+  var n = Number(v);
+  return isFinite(n) ? n : null;
+}
+// El cambio del dia en plata sale del precio y del %: precio de ayer =
+// precio / (1 + %/100). Sin alguno de los dos no hay numero (no se inventa).
+function wlCambioAbs(precio, pct) {
+  var p = wlNum(precio), c = wlNum(pct);
+  if (p === null || c === null || c <= -100) return null;
+  return p - p / (1 + c / 100);
+}
+
+// Las secciones con sus filas, ya en la forma comun de las dos fuentes. Pura
+// (no toca el DOM): es lo que prueba test-watchlist-escritorio.js.
+function wlSecciones(items, posiciones) {
+  var porId = { wl: [], etf: [], accion: [], cripto: [] };
+  (items || []).forEach(function (it) {
+    var vivo = !(it.enVivo === false && wlNum(it.precio) !== null);
+    porId.wl.push({
+      origen: 'wl', symbol: String(it.symbol || '').toUpperCase(), nombre: it.nombre || '', logo: it.logo || null,
+      tipo: it.tipo || null, cripto: !!it.cripto,
+      precio: wlNum(it.precio), cambioPct: vivo ? wlNum(it.cambioPct) : null,
+      viejo: vivo ? null : (/^\d{4}-\d{2}-\d{2}$/.test(String(it.precioDe || '')) ? 'close' : 'last'),
+      precioDe: it.precioDe || null, alerta: it.alerta || null, it: it
+    });
+  });
+  var vistos = {};
+  (posiciones || []).forEach(function (p) {
+    var sym = String(p.symbol || '').toUpperCase();
+    var tipo = (p.tipo === 'etf' || p.tipo === 'cripto' || p.tipo === 'cash') ? p.tipo : (p.cripto ? 'cripto' : 'accion');
+    // Lo que no cotiza no va a una lista de mercado: el cash, el dolar
+    // digital y el fondo de Itau (que no tiene grafico).
+    if (!sym || tipo === 'cash' || sym === 'USDT' || sym === 'LIQUIDEZ' || sym === 'ITAU' || p.gfTicker || vistos[sym]) return;
+    vistos[sym] = true;
+    porId[tipo].push({
+      origen: 'pos', symbol: sym, nombre: p.nombre || '', logo: p.logo || null, tipo: tipo, cripto: tipo === 'cripto',
+      precio: wlNum(p.precioActual), cambioPct: wlNum(p.cambioDia), viejo: null, precioDe: null, alerta: null, pos: p
+    });
+  });
+  var out = [];
+  WL_SECCIONES.forEach(function (s) {
+    if (porId[s.id].length) out.push({ id: s.id, titulo: s.titulo, filas: porId[s.id] });
+  });
+  return out;
+}
+
+function wlBuscarFila(secciones, sym) {
+  var primera = null, hallada = null;
+  secciones.forEach(function (s) {
+    s.filas.forEach(function (f) {
+      if (!primera) primera = f;
+      if (!hallada && f.symbol === sym) hallada = f;
+    });
+  });
+  return hallada || primera;
+}
+
+// El simbolo como lo entiende TradingView: una cripto es su par contra USDT
+// en Binance (lo mismo que hace el detalle de una posicion).
+function wlTvSimbolo(f) { return f.cripto ? ('BINANCE:' + f.symbol + 'USDT') : f.symbol; }
+
+function wlPlegadas() {
+  try { return JSON.parse(localStorage.getItem('ga_wl_plegadas') || '[]') || []; } catch (e) { return []; }
+}
+
+function wlClaseSigno(v) { return v === null ? '' : (v >= 0 ? ' up' : ' down'); }
+
+function wlFilaEscHtml(f, elegida) {
+  var abs = wlCambioAbs(f.precio, f.cambioPct);
+  var identidad = (typeof celdaInstrumentoHtml === 'function')
+    ? celdaInstrumentoHtml({ symbol: f.symbol, nombre: f.nombre, logo: f.logo, tipo: f.tipo, cripto: f.cripto })
+    : '<span class="holdcell"><span class="holdid"><span class="sym">' + esc(f.symbol) + '</span></span></span>';
+  var pctTxt = f.viejo ? '<span class="wl-viejo">' + (f.viejo === 'close' ? 'close' : 'last') + '</span>'
+    : (f.cambioPct === null ? '&mdash;' : esc(signoPct(f.cambioPct, 2)));
+  return '<button type="button" class="wld-fila' + (elegida ? ' sel' : '') + '" data-sym="' + esc(f.symbol) + '"' +
+    (elegida ? ' aria-current="true"' : '') + '>' + identidad +
+    '<span class="wld-n">' + (f.precio === null ? '&mdash;' : esc(fmtNum(f.precio))) + '</span>' +
+    '<span class="wld-n' + wlClaseSigno(abs) + '">' + (abs === null ? '&mdash;' : esc((abs >= 0 ? '+' : '−') + fmtNum(Math.abs(abs)))) + '</span>' +
+    '<span class="wld-n' + (f.viejo ? '' : wlClaseSigno(f.cambioPct)) + '">' + pctTxt + '</span>' +
+    (f.alerta ? '<span class="wld-campana" title="Price alert set"></span>' : '') +
+    '</button>';
+}
+
+function wlListaEscHtml(secciones, sym) {
+  var plegadas = wlPlegadas();
+  var h = '<div class="wld-cab"><span>Symbol</span><span>Last</span><span>Chg</span><span>Chg%</span></div>';
+  secciones.forEach(function (s) {
+    var cerrada = plegadas.indexOf(s.id) !== -1;
+    h += '<button type="button" class="wld-sec" data-sec="' + esc(s.id) + '" aria-expanded="' + (cerrada ? 'false' : 'true') + '">' +
+      '<span class="wld-chev"></span>' + esc(s.titulo) + '<span class="wld-cuenta">' + s.filas.length + '</span></button>';
+    if (cerrada) return;
+    s.filas.forEach(function (f) { h += wlFilaEscHtml(f, f.symbol === sym); });
+  });
+  return h;
+}
+
+// La ficha del elegido: nombre, precio grande, cambio del dia, de cuando es el
+// dato y —si esta en cartera— cuanto hay. `enWl` es su fila de la watchlist
+// (o null) y `pos` su posicion (o null): un simbolo puede estar en las dos.
+function wlFichaHtml(f, enWl, pos) {
+  var abs = wlCambioAbs(f.precio, f.cambioPct);
+  var h = '<div class="wld-fid">' + ((typeof celdaInstrumentoHtml === 'function')
+    ? celdaInstrumentoHtml({ symbol: f.symbol, nombre: f.nombre, logo: f.logo, tipo: f.tipo, cripto: f.cripto })
+    : esc(f.symbol)) + '</div>';
+  h += '<div class="wld-fprecio"><b>' + (f.precio === null ? '&mdash;' : esc(fmtNum(f.precio))) + '</b><span>USD</span></div>';
+  if (f.cambioPct !== null) {
+    h += '<div class="wld-fchg' + wlClaseSigno(f.cambioPct) + '">' +
+      (abs === null ? '' : esc((abs >= 0 ? '+' : '−') + fmtNum(Math.abs(abs))) + ' ') + esc(signoPct(f.cambioPct, 2)) + '</div>';
+  }
+  var nota;
+  if (f.viejo === 'close') nota = 'Price at close &middot; ' + esc(String(f.precioDe));
+  else if (f.viejo === 'last') nota = 'Last known price';
+  else if (f.precio === null) nota = 'No price from the provider';
+  else if (f.cripto) nota = 'Trades 24/7';
+  else nota = (typeof mercadoAbierto === 'function' && mercadoAbierto(new Date())) ? 'Market open' : 'Market closed';
+  h += '<p class="wld-fnota">' + nota + '</p>';
+  if (pos) {
+    var pm = wlNum(pos.precioCompra);
+    var res = (pm !== null && pm > 0 && f.precio !== null) ? (f.precio / pm - 1) * 100 : null;
+    h += '<div class="detgrid wld-fpos">' +
+      '<span><span class="detlbl">Quantity</span><b>' + esc(typeof fmtCant === 'function' ? fmtCant(pos.qty) : String(pos.qty)) + '</b></span>' +
+      '<span><span class="detlbl">Value</span><b>' + esc(typeof fmt === 'function' ? fmt(pos.valor) : String(pos.valor)) + '</b></span>' +
+      '<span><span class="detlbl">Avg price</span><b>' + (pm !== null ? esc(fmtNum(pm)) : '&mdash;') + '</b></span>' +
+      '<span><span class="detlbl">Result</span><b class="' + (res === null ? '' : (res >= 0 ? 'up' : 'down')) + '">' +
+      (res === null ? '&mdash;' : esc(signoPct(res, 1))) + '</b></span></div>';
+  }
+  if (enWl) {
+    if (enWl.alerta) {
+      h += '<p class="wld-falerta">' + (enWl.alerta.disparada ? '&#10003; Alert hit ' : 'Alert ') +
+        (enWl.alerta.direccion === 'sube' ? '&#8805; ' : '&#8804; ') + esc(fmtNum(enWl.alerta.precio)) + '</p>';
+    }
+    h += '<div class="wld-fbot"><button type="button" class="ghostbtn mini" id="wlFichaAlerta">' +
+      (enWl.alerta ? 'Edit alert' : 'Price alert') + '</button>' +
+      '<button type="button" class="ghostbtn mini" id="wlFichaQuitar">Remove</button>' +
+      '<a class="ghostbtn mini" target="_blank" rel="noopener" href="https://www.tradingview.com/chart/?symbol=' +
+      encodeURIComponent(wlTvSimbolo(f)) + '">TradingView &#8599;</a></div>';
+  } else {
+    h += '<div class="wld-fbot"><a class="ghostbtn mini" target="_blank" rel="noopener" href="https://www.tradingview.com/chart/?symbol=' +
+      encodeURIComponent(wlTvSimbolo(f)) + '">TradingView &#8599;</a></div>';
+  }
+  h += '<div id="wlFichaAncla"></div>';
+  return h;
+}
+
+function wlGraficoCfg(simbolo, claro) {
+  return {
+    autosize: true, symbol: simbolo, interval: 'D', timezone: 'America/Argentina/Buenos_Aires',
+    theme: claro ? 'light' : 'dark', style: '1', locale: 'en',
+    withdateranges: true, hide_side_toolbar: false, allow_symbol_change: false,
+    save_image: false, calendar: false, details: false, hotlist: false,
+    support_host: 'https://www.tradingview.com'
+  };
+}
+
+// El iframe se rehace SOLO si cambio el simbolo o el tema: la lista se repinta
+// con cada tanda de precios y rehacerlo ahi borraria el zoom y lo dibujado.
+function wlPintarGrafico(f) {
+  var caja = document.getElementById('wlGrafico');
+  if (!caja) return;
+  if (!f) { caja.innerHTML = ''; wlGraficoDe = null; return; }
+  var claro = (typeof esTemaClaro === 'function') && esTemaClaro();
+  var clave = wlTvSimbolo(f) + '|' + (claro ? 'l' : 'd');
+  if (wlGraficoDe === clave) return;
+  wlGraficoDe = clave;
+  caja.innerHTML = '';
+  var fr = document.createElement('iframe');
+  fr.src = 'https://s.tradingview.com/embed-widget/advanced-chart/?locale=en#' +
+    encodeURIComponent(JSON.stringify(wlGraficoCfg(wlTvSimbolo(f), claro)));
+  fr.setAttribute('frameborder', '0');
+  fr.setAttribute('title', 'Chart for ' + f.symbol);
+  // Igual que crearTvWidget: sin allow-forms/allow-modals/allow-top-navigation.
+  fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups');
+  fr.setAttribute('referrerpolicy', 'origin');
+  fr.className = 'wld-iframe';
+  caja.appendChild(fr);
+}
+
+function wlPintarFicha(f, secciones) {
+  var cab = document.getElementById('wlFichaCab');
+  var fund = document.getElementById('wlFichaFund');
+  if (!cab) return;
+  if (!f) { cab.innerHTML = ''; if (fund) fund.innerHTML = ''; wlFichaDe = null; return; }
+  var enWl = null, pos = null;
+  secciones.forEach(function (s) {
+    s.filas.forEach(function (x) {
+      if (x.symbol !== f.symbol) return;
+      if (x.origen === 'wl') enWl = x; else pos = x.pos;
+    });
+  });
+  cab.innerHTML = wlFichaHtml(f, enWl, pos);
+  if (typeof engancharLogos === 'function') engancharLogos(cab);
+  var bAlerta = document.getElementById('wlFichaAlerta');
+  var bQuitar = document.getElementById('wlFichaQuitar');
+  if (enWl && bAlerta) bAlerta.onclick = function () { wlToggleForm(enWl.it, document.getElementById('wlFichaAncla')); };
+  if (enWl && bQuitar) bQuitar.onclick = function () { wlQuitar(f.symbol, null); renderWatchlist(wlData); };
+  // Los indicadores se piden una vez por simbolo, no en cada repintado.
+  if (fund && wlFichaDe !== f.symbol) {
+    wlFichaDe = f.symbol;
+    fund.innerHTML = '';
+    if (typeof cargarFundamentales === 'function') cargarFundamentales(f.symbol, fund);
+  }
+}
+
+function wlElegir(sym) {
+  wlSelSym = String(sym || '').toUpperCase();
+  try { localStorage.setItem('ga_wl_sel', wlSelSym); } catch (e) {}
+  wlCerrarPanel();
+  if (wlData) renderWatchlist(wlData);
+}
+
+function renderWatchlistEscritorio(data) {
+  var body = document.getElementById('wlBody');
+  var items = (data.items || []).filter(function (it) { return !(wlPendiente && it.symbol === wlPendiente.symbol); });
+  var posiciones = (typeof lastData !== 'undefined' && lastData && lastData.posiciones) || [];
+  var secciones = wlSecciones(items, posiciones);
+  if (!secciones.length) {
+    body.innerHTML = '<div class="vacio"><span class="vic">&#9734;</span><b>Nothing here yet</b>Search a ticker with the magnifier and tap +.</div>';
+    wlPintarGrafico(null); wlPintarFicha(null, secciones);
+    return;
+  }
+  if (!wlSelSym) { try { wlSelSym = localStorage.getItem('ga_wl_sel') || null; } catch (e) {} }
+  var f = wlBuscarFila(secciones, wlSelSym);
+  wlSelSym = f.symbol;
+  // El foco del teclado se conserva: la lista se rehace entera y, sin esto,
+  // bajar con las flechas se cortaba en la primera fila.
+  var conFoco = !!(document.activeElement && body.contains && body.contains(document.activeElement));
+  body.innerHTML = wlListaEscHtml(secciones, f.symbol);
+  if (typeof engancharLogos === 'function') engancharLogos(body);
+  var sel = body.querySelector ? body.querySelector('.wld-fila.sel') : null;
+  if (sel && conFoco && sel.focus) sel.focus();
+  // La elegida siempre a la vista (con las flechas se iba por debajo del borde).
+  if (sel && sel.scrollIntoView) { try { sel.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+  // UN oyente para toda la lista (las filas se rehacen en cada repintado).
+  body.onclick = function (e) {
+    var t = e.target && e.target.closest ? e.target : null;
+    if (!t) return;
+    var sec = t.closest('.wld-sec');
+    if (sec) { wlPlegar(sec.getAttribute('data-sec')); return; }
+    var fila = t.closest('.wld-fila');
+    if (fila) wlElegir(fila.getAttribute('data-sym'));
+  };
+  // Flechas arriba/abajo recorren la lista, como en TradingView.
+  body.onkeydown = function (e) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    var sig = wlVecina(secciones, wlSelSym, e.key === 'ArrowDown' ? 1 : -1);
+    if (!sig) return;
+    if (e.preventDefault) e.preventDefault();
+    wlElegir(sig);
+  };
+  wlPintarGrafico(f);
+  wlPintarFicha(f, secciones);
+}
+
+// La fila de al lado entre las VISIBLES (las de una seccion plegada no cuentan).
+function wlVecina(secciones, sym, paso) {
+  var plegadas = wlPlegadas(), orden = [];
+  secciones.forEach(function (s) {
+    if (plegadas.indexOf(s.id) !== -1) return;
+    s.filas.forEach(function (f) { if (orden.indexOf(f.symbol) === -1) orden.push(f.symbol); });
+  });
+  var i = orden.indexOf(sym);
+  if (i === -1) return orden[0] || null;
+  var j = i + paso;
+  return (j < 0 || j >= orden.length) ? null : orden[j];
+}
+
+function wlPlegar(id) {
+  var p = wlPlegadas(), i = p.indexOf(id);
+  if (i === -1) p.push(id); else p.splice(i, 1);
+  try { localStorage.setItem('ga_wl_plegadas', JSON.stringify(p)); } catch (e) {}
+  if (wlData) renderWatchlist(wlData);
+}
+
+// Llegan precios nuevos de la cartera (render, arranque.js): la lista los
+// muestra si la pantalla esta a la vista y no hay un formulario abierto.
+function wlAlLlegarPrecios() {
+  if (!wlEsEscritorio() || !wlData || wlPanelEl) return;
+  var v = document.getElementById('view-watchlist');
+  if (!v || v.style.display === 'none') return;
+  renderWatchlist(wlData);
+}
+
+// Achicar o agrandar la ventana cruzando el umbral repinta con la otra forma;
+// al pasar a telefono se suelta el grafico (queda oculto, pero seguiria vivo).
+(function () {
+  try {
+    if (typeof window === 'undefined' || !window.matchMedia || typeof ESCRITORIO_MIN_PX === 'undefined') return;
+    var mq = window.matchMedia('(min-width: ' + ESCRITORIO_MIN_PX + 'px)');
+    var alCambiar = function () {
+      if (!wlEsEscritorio()) { wlPintarGrafico(null); wlPintarFicha(null, []); }
+      if (wlData) renderWatchlist(wlData);
+    };
+    if (mq.addEventListener) mq.addEventListener('change', alCambiar);
+    else if (mq.addListener) mq.addListener(alCambiar);
+  } catch (e) {}
+})();
 
 // ---------- Deslizar una fila para ver sus acciones ----------
 // El gesto de Mail (referencia de Guzman): la fila se ve limpia y las dos
