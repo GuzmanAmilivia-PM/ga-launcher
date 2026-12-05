@@ -180,6 +180,7 @@ if (cb) cb.innerHTML = '<span class="evomini-vacio">Could not draw the chart.</s
 }
 aplicarSparks(data);
 renderHoldings(data.topHoldings);
+if (typeof cargarIndices === 'function') cargarIndices();
 // R1: si el payload trajo los agregados de los paneles ya calculados, se
 // aplican aca (despues de fullSerie/serieGrupo: la comparacion los usa).
 if (data.extras) aplicarExtras(data.extras);

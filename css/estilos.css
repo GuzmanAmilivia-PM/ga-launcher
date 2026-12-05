@@ -742,6 +742,15 @@ html.light .wl-detalle { background: rgba(20,40,80,.035); }
 .wl-iframe { width: 100%; height: 100%; border: 0; display: block; }
 .wl-pos { gap: 12px 20px; margin-bottom: 4px; }
 .wl-pos b { font-size: 13.5px; }
+/* Indices / Positions en el Inicio (5/12/2026): los dos titulos de la tarjeta
+   son sus dos pestanas. La que no esta elegida va atenuada; la flecha de
+   Positions ("ver todas") solo aparece cuando Positions es la elegida. */
+.homemodo { display: flex; align-items: baseline; gap: 18px; }
+.hm-tab { opacity: .45; transition: opacity .15s ease; }
+.hm-tab.hm-activa { opacity: 1; }
+.hm-tab:not(.hm-activa) .chev { display: none; }
+.holdav.indice { font-size: 9.5px; letter-spacing: 0; }
+#idxNota { margin: 8px 0 0; }
 /* El grafico propio de la Watchlist (velas.js, 5/12/2026) y su barra: los
    rangos a la izquierda y, a la derecha, el boton que pasa al de TradingView.
    Vale en la PC y en el detalle del telefono, por eso va fuera del @media.

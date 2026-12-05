@@ -1123,3 +1123,108 @@ if (cuantasOcultas > 0) { btn.style.display = 'block'; btn.textContent = holding
 else { btn.style.display = 'none'; }
 }
 }
+
+// ---------- Indices del Inicio (5/12/2026) ----------
+// Pedido de Guzman: "en la pantalla de home, donde esta positions deberia
+// tener opcion positions / indices y en indices que aparezca SP500, NASDAQ,
+// dow jones, por defecto tienen que estar en indices".
+// La tarjeta tiene dos pestanas (sus dos titulos). Nace en Indices y recuerda
+// la que se eligio. Los tres indices los manda el servidor (accion `indices`,
+// de Yahoo): valor, cambio del dia y el mes de cierres para el mini-grafico.
+// Lo ultimo visto se guarda y se pinta al abrir, con su hora al pie: son
+// datos de mercado, no de la cartera (no van a GA_CACHES).
+var HOME_MODO_KEY = 'ga_home_modo';
+var INDICES_CACHE_KEY = 'ga_indices';
+var INDICES_REFRESCO_MS = 60000;
+var indicesUlt = null, indicesPedidoEn = 0, indicesPidiendo = false;
+function homeModo() {
+  try { return localStorage.getItem(HOME_MODO_KEY) === 'posiciones' ? 'posiciones' : 'indices'; } catch (e) { return 'indices'; }
+}
+function pintarHomeModo() {
+  var m = homeModo();
+  var idx = document.getElementById('homeIdx'), pos = document.getElementById('homePos');
+  if (idx) idx.style.display = m === 'indices' ? '' : 'none';
+  if (pos) pos.style.display = m === 'posiciones' ? '' : 'none';
+  var ti = document.getElementById('idxTitulo'), tp = document.getElementById('posTitulo');
+  if (ti) { ti.classList.toggle('hm-activa', m === 'indices'); ti.setAttribute('aria-pressed', m === 'indices' ? 'true' : 'false'); }
+  if (tp) {
+    tp.classList.toggle('hm-activa', m === 'posiciones');
+    tp.setAttribute('aria-pressed', m === 'posiciones' ? 'true' : 'false');
+    tp.setAttribute('title', m === 'posiciones' ? 'See all positions' : 'Show your positions');
+  }
+}
+function setHomeModo(m) {
+  try { localStorage.setItem(HOME_MODO_KEY, m === 'posiciones' ? 'posiciones' : 'indices'); } catch (e) {}
+  pintarHomeModo();
+  if (homeModo() === 'indices') cargarIndices();
+}
+function filaIndiceHtml(x) {
+  var sym = String(x.symbol || '');
+  var pct = (x.cambioPct === null || x.cambioPct === undefined || x.cambioPct === '') ? NaN : Number(x.cambioPct);
+  var chg = (x.cambio === null || x.cambio === undefined || x.cambio === '') ? NaN : Number(x.cambio);
+  return '<td><span class="holdcell"><span class="holdav indice">' + esc(sym.length <= 3 ? sym : sym.slice(0, 2)) + '</span>' +
+    '<span class="holdid"><span class="sym">' + esc(x.nombre || sym) + '</span><span class="desc">' + esc(sym) + '</span></span></span></td>' +
+    '<td class="col-spark">' + sparkSvg(x.serie) + '</td>' +
+    // Sin % no se inventa un 0: se dice que no hay dato, como en una posicion.
+    '<td class="col-precio">' + (isFinite(pct) ? pctHtml(pct, 2) : '<span class="daystale">not priced</span>') + esc(fmtNum(x.precio)) + '</td>' +
+    '<td class="holdpct col-pct">' + (isFinite(chg) ? esc((chg > 0 ? '+' : '') + fmtNum(chg)) : '') + '</td>';
+}
+// La hora del dato, al pie: lo guardado de ayer no puede pasar por lo de hoy.
+function indicesNota(cuando) {
+  var d = new Date(Number(cuando));
+  if (!cuando || isNaN(d.getTime())) return '';
+  var hoy = new Date();
+  var mismoDia = d.getFullYear() === hoy.getFullYear() && d.getMonth() === hoy.getMonth() && d.getDate() === hoy.getDate();
+  var hora = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  var meses = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return 'As of ' + (mismoDia ? '' : meses[d.getMonth()] + ' ' + d.getDate() + ', ') + hora + '. May be delayed.';
+}
+function renderIndices(res) {
+  var el = document.getElementById('idxList');
+  if (!el) return;
+  var nota = document.getElementById('idxNota');
+  var lista = (res && res.indices) || [];
+  if (!lista.length) {
+    el.innerHTML = '<tr><td colspan="4" class="newsempty">Indices not available right now.</td></tr>';
+    if (nota) nota.textContent = '';
+    return;
+  }
+  el.innerHTML = lista.map(function (x) { return '<tr class="asset-row idx-row">' + filaIndiceHtml(x) + '</tr>'; }).join('');
+  if (nota) nota.textContent = indicesNota(res.cuando);
+}
+// Se piden solo con la pestana Indices a la vista, con clave, y a lo sumo una
+// vez por minuto (render() llama aca en cada pasada).
+function cargarIndices(forzar) {
+  if (homeModo() !== 'indices') return;
+  if (typeof getApiToken === 'function' && !getApiToken()) return;
+  var ahora = Date.now();
+  if (indicesPidiendo || (!forzar && ahora - indicesPedidoEn < INDICES_REFRESCO_MS)) return;
+  indicesPidiendo = true; indicesPedidoEn = ahora;
+  google.script.run.withSuccessHandler(function (res) {
+    indicesPidiendo = false;
+    // Un fallo no borra lo que ya se ve: queda lo ultimo, con su hora.
+    if (!res || res.ok === false || !res.indices || !res.indices.length) { if (!indicesUlt) renderIndices(null); return; }
+    indicesUlt = res;
+    try { localStorage.setItem(INDICES_CACHE_KEY, JSON.stringify(res)); } catch (e) {}
+    renderIndices(res);
+  }).withFailureHandler(function () {
+    indicesPidiendo = false;
+    if (!indicesUlt) renderIndices(null);
+  }).getIndices();
+}
+(function () {
+  try {
+    var c = JSON.parse(localStorage.getItem(INDICES_CACHE_KEY) || 'null');
+    if (c && c.indices && c.indices.length) { indicesUlt = c; renderIndices(c); }
+  } catch (e) {}
+  // Todo el enganche va en un try: si algo aca tira (un navegador raro, una
+  // pagina sin esta tarjeta), no puede llevarse puesto el resto del archivo.
+  try {
+    pintarHomeModo();
+    var ti = document.getElementById('idxTitulo');
+    if (!ti) return;
+    ti.addEventListener('click', function () { setHomeModo('indices'); });
+    ti.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setHomeModo('indices'); } });
+  } catch (e) {}
+})();
+// ---------- fin de los indices del Inicio ----------

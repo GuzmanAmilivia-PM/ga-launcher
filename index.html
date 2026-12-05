@@ -281,9 +281,24 @@
 </div>
 </div>
 <div class="card">
-<h2 id="posTitulo" class="h2link" role="button" tabindex="0" title="See all positions">Positions <span class="chev">&#8250;</span></h2>
+<!-- Indices / Positions (5/12/2026, pedido de Guzman: "donde esta positions
+     deberia tener opcion positions / indices... por defecto tienen que estar
+     en indices"). Los dos titulos son las dos pestanas; nace en Indices, y
+     tablero.js (pintarHomeModo) muestra la que se eligio la ultima vez. Con
+     Positions ya elegida, tocar su titulo abre la pantalla Positions, como
+     siempre. -->
+<div class="homemodo">
+<h2 id="idxTitulo" class="h2link hm-tab hm-activa" role="button" tabindex="0" aria-pressed="true" title="Market indices">Indices</h2>
+<h2 id="posTitulo" class="h2link hm-tab" role="button" tabindex="0" title="See all positions">Positions <span class="chev">&#8250;</span></h2>
+</div>
+<div id="homeIdx">
+<div style="overflow-x:auto"><table class="holdtable holdhome idxtabla"><thead><tr><th>Index</th><th class="col-spark">Month</th><th>Value</th><th class="col-pct">Chg</th></tr></thead><tbody id="idxList"><tr><td colspan="4" class="newsempty">Loading...</td></tr></tbody></table></div>
+<p class="capnota" id="idxNota"></p>
+</div>
+<div id="homePos" style="display:none">
 <div style="overflow-x:auto"><table class="holdtable holdhome"><thead><tr><th>Instr.</th><th class="col-spark">Month</th><th>Price</th><th class="col-pct">%</th></tr></thead><tbody id="holdingsList"></tbody></table></div>
 <button id="holdMoreBtn" class="morebtn">See all</button>
+</div>
 </div>
 </div>
 <!-- Las noticias del dia en el Inicio (02/09/2026). Reemplazan a la tarjeta

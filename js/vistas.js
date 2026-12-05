@@ -856,7 +856,13 @@ document.getElementById('posBack').onclick = function () { volver('inicio'); };
 (function () {
   var t = document.getElementById('posTitulo');
   if (!t) return;
-  function abrir() { setView('posiciones'); }
+  // Desde el 5/12/2026 el titulo es tambien una pestana (Indices / Positions):
+  // con Indices a la vista, el primer toque trae las posiciones; con ellas ya
+  // a la vista, abre la pantalla completa, como siempre.
+  function abrir() {
+    if (typeof homeModo === 'function' && homeModo() !== 'posiciones') { setHomeModo('posiciones'); return; }
+    setView('posiciones');
+  }
   t.addEventListener('click', abrir);
   t.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); } });
 })();
