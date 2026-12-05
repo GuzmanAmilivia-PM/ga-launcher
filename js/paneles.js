@@ -122,6 +122,41 @@ function cargarPanelesDeEscritorio() {
   } catch (e) {}
 })();
 
+// ---------- El menu de la izquierda se esconde (5/12/2026) ----------
+// Pedido de Guzman mirando la Watchlist en la PC: "el menu de la izquierda
+// tendria que poder minimizarse hacia la izquierda y que no se vea, con un
+// boton". Es una clase en <html> (menu-oculto) y todo lo demas es CSS dentro
+// del @media de escritorio: en el telefono la clase no hace nada. Se recuerda
+// en este navegador. Es una preferencia, no un dato de la cartera: no va a
+// GA_CACHES.
+var MENU_OCULTO_KEY = 'ga_menu_oculto';
+function menuOculto() {
+  try { return localStorage.getItem(MENU_OCULTO_KEY) === '1'; } catch (e) { return false; }
+}
+function pintarMenuLateral() {
+  var oculto = menuOculto();
+  try { document.documentElement.classList.toggle('menu-oculto', oculto); } catch (e) {}
+  var b = document.getElementById('latToggle');
+  if (!b) return;
+  var txt = oculto ? 'Show menu' : 'Hide menu';
+  b.setAttribute('aria-label', txt);
+  b.setAttribute('title', txt);
+  b.setAttribute('aria-expanded', oculto ? 'false' : 'true');
+}
+function alternarMenuLateral() {
+  try { localStorage.setItem(MENU_OCULTO_KEY, menuOculto() ? '0' : '1'); } catch (e) {}
+  pintarMenuLateral();
+  // Los graficos propios miden su caja al dibujarse: con 208 px mas (o menos)
+  // de ancho hay que avisarles, igual que si se hubiera estirado la ventana.
+  try { window.dispatchEvent(new window.Event('resize')); } catch (e) {}
+}
+pintarMenuLateral();
+(function () {
+  var b = document.getElementById('latToggle');
+  if (b) b.onclick = alternarMenuLateral;
+})();
+// ---------- fin del menu que se esconde ----------
+
 var MESES_CORTOS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // Cache local de los paneles lentos (dividendos y aportes): consultar los
 // brokers tarda varios segundos, asi que se pinta al instante lo ultimo visto

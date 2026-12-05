@@ -342,7 +342,9 @@ ok(!/#wlGrafico|#wlFicha|#wlLista/.test(fuera.replace(/\/\*[\s\S]*?\*\//g, '')),
 ok(/#view-watchlist\s*\{[^}]*display:\s*grid[^}]*height:\s*calc\(100vh/.test(bloque), 'la pantalla: una reja del alto de la ventana');
 ok(/#wlGrafico\s*\{[^}]*grid-column:\s*1/.test(bloque) && /#wlLista\s*\{[^}]*grid-column:\s*2[^}]*overflow-y:\s*auto/.test(bloque),
   'grafico a la izquierda; a la derecha la lista, que es la que se desplaza');
-ok((bloque.match(/#view-watchlist\s*\{/g) || []).length === 1, 'una sola regla para la pantalla (la vieja de dos columnas se fue)');
+// Desde la v270 hay una segunda regla #view-watchlist (la estetica TradingView,
+// test-menu-lateral.js); la que no puede volver es otra REJA.
+ok((bloque.match(/#view-watchlist\s*\{[^}]*display:\s*grid/g) || []).length === 1, 'una sola reja para la pantalla (la vieja de dos columnas se fue)');
 
 console.log('\nK) el HTML y el enganche');
 ok(/<div class="card wld-solo" id="wlGrafico"><\/div>/.test(crudo), 'la caja del grafico nace con .wld-solo');

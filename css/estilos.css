@@ -742,6 +742,8 @@ html.light .wl-detalle { background: rgba(20,40,80,.035); }
 .wl-iframe { width: 100%; height: 100%; border: 0; display: block; }
 .wl-pos { gap: 12px 20px; margin-bottom: 4px; }
 .wl-pos b { font-size: 13.5px; }
+/* El boton que esconde el menu lateral solo existe en pantalla ancha. */
+.lat-toggle { display: none; }
 /* Las dos cajas de la Watchlist de escritorio (el grafico grande y la ficha)
    no existen en el telefono: el @media de 1100px las vuelve a mostrar. */
 .wld-solo { display: none; }
@@ -1476,6 +1478,89 @@ a.galink { color: inherit; text-decoration: none; }
   .wld-fbot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .wld-fbot .ghostbtn { text-decoration: none; }
   #wlFicha .wl-alertform { border-bottom: none; padding-bottom: 0; }
+
+  /* ===== La Watchlist de PC con la ESTETICA de TradingView (5/12/2026) =====
+     Guzman, mirando la v269: "la estetica deberia ser mas parecida a trading
+     view, sino parece que es una cosa robada de otra: colores, formatos, tipo
+     de letra". El grafico es de ellos y no se puede vestir de nosotros (el
+     widget solo sabe claro u oscuro), asi que en ESTA pantalla la lista y la
+     ficha se visten como el: su fondo, sus lineas, su verde y su rojo, su
+     tipo de letra (Trebuchet MS en Windows) y sus numeros sin negrita.
+     Se hace pisando las variables de la app SOLO adentro de #view-watchlist:
+     todo lo que ya usa --text / --muted / --border / --green / --red cambia
+     solo, sin tocar el resto de la app ni el telefono. Los valores --tv-* son
+     los del widget (tema oscuro: fondo #0f0f0f; claro: blanco). */
+  #view-watchlist {
+    --tv-bg: #0f0f0f; --tv-line: #2a2a2a; --tv-text: #dbdbdb; --tv-muted: #8c8c8c;
+    --tv-hover: #1c1c1c; --tv-sel: #2a2a2a; --tv-up: #089981; --tv-down: #f23645; --tv-azul: #2962ff;
+    --text: var(--tv-text); --muted: var(--tv-muted); --border: var(--tv-line);
+    --green: var(--tv-up); --red: var(--tv-down); --navy2: var(--tv-bg);
+    /* Casi a los bordes, como una terminal: de los 26/30/40 px de .mainarea
+       quedan 12 de cada lado. */
+    gap: 6px; margin: -14px -18px -28px; height: calc(100vh - 24px);
+    font-family: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif;
+    color: var(--tv-text); letter-spacing: 0;
+  }
+  html.light #view-watchlist {
+    --tv-bg: #ffffff; --tv-line: #e0e3eb; --tv-text: #131722; --tv-muted: #6a6d78;
+    --tv-hover: #f0f3fa; --tv-sel: #e0e3eb;
+  }
+  #view-watchlist button, #view-watchlist input, #view-watchlist a { font-family: inherit; letter-spacing: 0; }
+  #view-watchlist > .card { background: var(--tv-bg); border: 1px solid var(--tv-line); border-radius: 6px; box-shadow: none; }
+  #view-watchlist .up, #view-watchlist .down { font-weight: 400; }
+  #view-watchlist #wlLista { padding: 0; }
+  #view-watchlist #wlLista .cardhead { margin: 0; padding: 9px 12px; border-bottom: 1px solid var(--tv-line); }
+  #view-watchlist #wlLista .cardhead h2 { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--tv-text); }
+  #view-watchlist .wld-cab { top: 0; background: var(--tv-bg); padding: 6px 12px; font-size: 12px; font-weight: 400; letter-spacing: 0; }
+  #view-watchlist .wld-sec { padding: 10px 12px 5px; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+  #view-watchlist .wld-fila { height: 34px; padding: 0 12px; border-bottom: 0; }
+  #view-watchlist .wld-fila:hover { background: var(--tv-hover); }
+  #view-watchlist .wld-fila.sel { background: var(--tv-sel); box-shadow: inset 2px 0 0 var(--tv-azul); }
+  #view-watchlist .wld-fila:focus-visible, #view-watchlist .wld-sec:focus-visible { outline-color: var(--tv-azul); }
+  #view-watchlist .wld-fila .holdav { width: 20px; height: 20px; font-size: 8px; }
+  #view-watchlist .wld-fila .sym { font-size: 13.5px; font-weight: 600; }
+  #view-watchlist .wld-n { font-size: 13.5px; font-weight: 400; }
+  #view-watchlist .wld-campana { background: var(--tv-azul); }
+  #view-watchlist #wlFicha { padding: 14px; }
+  #view-watchlist .wld-fid .sym { font-size: 16px; font-weight: 600; }
+  #view-watchlist .wld-fprecio b { font-size: 28px; font-weight: 600; letter-spacing: 0; }
+  #view-watchlist .wld-fprecio span { font-weight: 400; }
+  #view-watchlist .wld-fchg { font-size: 14px; font-weight: 400; }
+  #view-watchlist .wl-pos b { font-weight: 600; }
+  #view-watchlist .ghostbtn { border-radius: 6px; color: var(--tv-text); font-size: 13px; font-weight: 400; }
+  #view-watchlist .ghostbtn:hover { background: var(--tv-hover); }
+  #view-watchlist .detfund-tit { color: var(--tv-muted); font-weight: 600; }
+  #view-watchlist .detfund-fila { font-size: 13px; }
+  #view-watchlist .detfund-fila > b { font-weight: 400; }
+  /* Notifications: una franja finita bajo el grafico, no una tarjeta entera.
+     (Nace con display:none en linea y eso le gana a este flex.) */
+  #view-watchlist #wlPushCard { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 8px 12px; }
+  #view-watchlist #wlPushCard h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; }
+  #view-watchlist #wlPushCard p { margin: 0; flex: 1 1 260px; font-size: 12.5px; }
+  #view-watchlist #wlPushCard .ghostbtn { width: auto; margin: 0; padding: 6px 14px; }
+
+  /* ===== El menu de la izquierda se esconde (5/12/2026) =====
+     Una pestanita a media altura, sobre el borde del menu. Escondido, queda
+     pegada al borde de la ventana para traerlo de vuelta. El contenido usa
+     --lat-w como margen, asi que con 0 px se corre solo. */
+  .lat-toggle {
+    display: flex; align-items: center; justify-content: center;
+    position: fixed; top: 50%; left: calc(var(--lat-w) - 9px); z-index: 52;
+    width: 18px; height: 46px; margin-top: -23px; padding: 0;
+    border: 1px solid var(--border); border-radius: 9px;
+    background: var(--navy2); color: var(--muted); cursor: pointer; opacity: .6;
+    transition: opacity .15s ease;
+  }
+  .lat-toggle:hover, .lat-toggle:focus-visible { opacity: 1; color: var(--text); }
+  .lat-toggle::before {
+    content: ''; width: 6px; height: 6px; margin-left: 3px;
+    border-left: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg);
+  }
+  html.menu-oculto { --lat-w: 0px; }
+  html.menu-oculto .bottomnav, html.menu-oculto .apphead { display: none; }
+  html.menu-oculto .mainarea { margin-left: auto; margin-right: auto; }
+  html.menu-oculto .lat-toggle { left: 0; width: 12px; border-left: 0; border-radius: 0 8px 8px 0; }
+  html.menu-oculto .lat-toggle::before { margin-left: -3px; transform: rotate(-135deg); }
 }
 
 /* Las compras del fondo de Itaú, una por línea (13/09/2026). Mismo peso
