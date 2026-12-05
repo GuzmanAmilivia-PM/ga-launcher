@@ -302,6 +302,11 @@ function wlBuscarFila(secciones, sym) {
   return hallada || primera;
 }
 
+// La moneda en que esta el PRECIO de la ficha. Una accion de Paris (gfTicker
+// "EPA:TEP") cotiza en euros aunque su valor en cartera vaya en dolares: la
+// ficha decia "66.02 USD" (5/12/2026).
+function wlMoneda(pos) { return (pos && /^EPA:/.test(String(pos.gfTicker || ''))) ? 'EUR' : 'USD'; }
+
 // El simbolo como lo entiende TradingView: una cripto es su par contra USDT
 // en Binance (lo mismo que hace el detalle de una posicion).
 // Una accion de Paris llega con gfTicker "EPA:TEP": TradingView la llama
@@ -355,7 +360,7 @@ function wlFichaHtml(f, enWl, pos) {
   var h = '<div class="wld-fid">' + ((typeof celdaInstrumentoHtml === 'function')
     ? celdaInstrumentoHtml({ symbol: f.symbol, nombre: f.nombre, logo: f.logo, tipo: f.tipo, cripto: f.cripto })
     : esc(f.symbol)) + '</div>';
-  h += '<div class="wld-fprecio"><b>' + (f.precio === null ? '&mdash;' : esc(fmtNum(f.precio))) + '</b><span>USD</span></div>';
+  h += '<div class="wld-fprecio"><b>' + (f.precio === null ? '&mdash;' : esc(fmtNum(f.precio))) + '</b><span>' + wlMoneda(pos || f.pos) + '</span></div>';
   if (f.cambioPct !== null) {
     h += '<div class="wld-fchg' + wlClaseSigno(f.cambioPct) + '">' +
       (abs === null ? '' : esc((abs >= 0 ? '+' : '−') + fmtNum(Math.abs(abs))) + ' ') + esc(signoPct(f.cambioPct, 2)) + '</div>';

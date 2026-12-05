@@ -154,6 +154,9 @@ ok(reales.map(function (s) { return s.id + s.filas.length; }).join(',') === 'etf
   'con gfTicker (la forma real) la cartera entra ENTERA: ' + reales.map(function (s) { return s.id + s.filas.length; }).join(','));
 ok(m.api.wlTvSimbolo(reales[1].filas[1]) === 'EURONEXT:TEP', 'una accion de Paris (EPA:TEP) se le pide a TradingView como EURONEXT:TEP');
 ok(m.api.wlTvSimbolo(reales[1].filas[0]) === 'ASML', 'y una de EEUU, tal cual');
+var fTep = reales[1].filas[1], fAsml = reales[1].filas[0];
+ok((m.api.wlFichaHtml(fTep, null, fTep.pos)).indexOf("<span>EUR</span>") !== -1 && (m.api.wlFichaHtml(fTep, null, fTep.pos)).indexOf("<span>USD</span>") === -1, 'la ficha de una accion de Paris dice EUR, no USD (su precio esta en euros)');
+ok((m.api.wlFichaHtml(fAsml, null, fAsml.pos)).indexOf("<span>USD</span>") !== -1, 'y la de una de EEUU, USD');
 ok(m.api.wlSecciones([], []).length === 0, 'sin nada, no hay secciones (ni titulos vacios)');
 ok(m.api.wlSecciones(ITEMS, []).length === 1, 'una seccion sin filas no se pinta');
 var pltr = secs[0].filas[1];
