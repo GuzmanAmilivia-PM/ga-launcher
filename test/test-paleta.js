@@ -312,8 +312,8 @@ ok(/var VIEWS = \[[^\]]*'diseno'/.test(vistasSrc), "la vista esta en VIEWS");
 ok(vistasSrc.indexOf("if (name === 'diseno') pintarDiseno();") !== -1, 'entrar refresca que esta marcado');
 ok(/<div class="mpaleta" id="mPaleta" role="group"/.test(indexCrudo) && /<div class="mpaleta" id="mFondo" role="group"/.test(indexCrudo),
   'las dos filas de puntos viven en la pagina');
-ok((indexCrudo.match(/class="pdot pdot-/g) || []).length === 4 && (indexCrudo.match(/class="pdot fdot-/g) || []).length === 4,
-  'cuatro acentos y cuatro tonalidades');
+ok((indexCrudo.match(/class="pdot pdot-/g) || []).length === 4 && (indexCrudo.match(/class="pdot fdot-/g) || []).length === 5,
+  'cuatro acentos y cinco tonalidades (la quinta, Terminal: test-tema-terminal.js)');
 // El acceso a la base D1 de Cloudflare: LA base de datos de la app desde el
 // corte del 29/08/2026. El tile de la Google Sheet se saco ese mismo dia
 // (pedido de Guzman) — la planilla es un respaldo historico y un acceso

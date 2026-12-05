@@ -125,7 +125,7 @@ if (lastAcc && lastAccData) renderAccount(lastAcc, lastAccData);
 // viven en el CSS; acá solo se elige cuál rige. nucleo.js aplica los dos
 // atributos al arrancar, antes de pintar.
 var PALETAS = ['', 'oceano', 'esmeralda', 'violeta'];
-var FONDOS = ['', 'grafito', 'nord', 'bosque'];
+var FONDOS = ['', 'grafito', 'nord', 'bosque', 'terminal'];
 function _eleccion(attr, lista) {
 var v = document.documentElement.getAttribute(attr) || '';
 return lista.indexOf(v) === -1 ? '' : v;
@@ -144,7 +144,15 @@ if (lastData) render(lastData);
 if (lastAcc && lastAccData) renderAccount(lastAcc, lastAccData);
 }
 function setPaleta(p) { _setEleccion('data-paleta', 'ga_paleta', PALETAS, p); }
-function setFondo(f) { _setEleccion('data-fondo', 'ga_fondo', FONDOS, f); }
+// Terminal (5/12/2026) es la app entera con la estetica de TradingView, pedido
+// de Guzman despues de ver la Watchlist de PC asi. Es una tonalidad mas, pero
+// con el dorado de fabrica no se parece a nada: si el acento sigue siendo el
+// dorado, al ELEGIRLA se pasa al azul (Ocean). Un acento que Guzman ya eligio
+// no se toca, y despues puede cambiarlo como siempre.
+function setFondo(f) {
+if (f === 'terminal' && fondoActual() !== 'terminal' && !paletaActual()) setPaleta('oceano');
+_setEleccion('data-fondo', 'ga_fondo', FONDOS, f);
+}
 function _marcarDots(grupo, attr, actual) {
 var dots = document.querySelectorAll(grupo + ' .pdot');
 for (var i = 0; i < dots.length; i++) {

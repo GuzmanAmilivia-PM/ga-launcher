@@ -1128,6 +1128,23 @@ html.light[data-fondo="nord"] { --navy: #e5e9f0; --navy2: #ffffff; --navy3: #d8d
 html[data-fondo="bosque"] { --navy: #0c1912; --navy2: #152a1e; --navy3: #1d3a29; --text: #eaf4ee; --muted: #8fa89a; }
 html.light[data-fondo="bosque"] { --navy: #eaf3ee; --navy2: #ffffff; --navy3: #dcebe2; --text: #182a20; --muted: #5c7566; --border: rgba(24,60,40,.13); }
 
+/* --- Terminal (5/12/2026): la app ENTERA con la estetica de TradingView ---
+   Guzman, despues de ver la Watchlist de PC vestida como el grafico: "creo
+   que me gustaria una version de la app entera con la estetica tradingview".
+   Es una tonalidad mas (se elige en Settings y se puede volver atras), pero
+   esta cambia mas que el fondo: el verde y el rojo del mercado, lineas
+   solidas, el tipo de letra del grafico (Trebuchet MS en Windows, la del
+   sistema en el iPhone) y paneles planos de esquinas chicas. Los valores son
+   los mismos --tv-* de la Watchlist de PC. Vale en el telefono y en la PC. */
+html[data-fondo="terminal"] { --navy: #0a0a0a; --navy2: #131313; --navy3: #1e1e1e; --text: #dbdbdb; --muted: #8c8c8c; --border: #2a2a2a; --green: #089981; --red: #f23645; }
+html.light[data-fondo="terminal"] { --navy: #f0f3fa; --navy2: #ffffff; --navy3: #e0e3eb; --text: #131722; --muted: #6a6d78; --border: #e0e3eb; --green: #089981; --red: #f23645; }
+html[data-fondo="terminal"] body { font-family: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif; letter-spacing: 0; }
+html[data-fondo="terminal"] .card, html[data-fondo="terminal"] .kpis, html[data-fondo="terminal"] .menu-banner, html[data-fondo="terminal"] .ia-destacado, html[data-fondo="terminal"] .chartmodal-inner, html[data-fondo="terminal"] .wl-detalle, html[data-fondo="terminal"] .wl-velas, html[data-fondo="terminal"] .tvwrap, html[data-fondo="terminal"] .divdetbox, html[data-fondo="terminal"] .anadesglose, html[data-fondo="terminal"] .anacelda, html[data-fondo="terminal"] .tconfirm, html[data-fondo="terminal"] .tmsg, html[data-fondo="terminal"] .avisoflot { border-radius: 6px; }
+html[data-fondo="terminal"] .card { box-shadow: none; }
+html[data-fondo="terminal"] .ghostbtn, html[data-fondo="terminal"] .bigbtn, html[data-fondo="terminal"] .tipobtn, html[data-fondo="terminal"] .morebtn, html[data-fondo="terminal"] .pillbtn, html[data-fondo="terminal"] .navtab, html[data-fondo="terminal"] .mtile-ic, html[data-fondo="terminal"] input, html[data-fondo="terminal"] select { border-radius: 6px; }
+html.light[data-fondo="terminal"] .mainarea { background: var(--navy); }
+.fdot-terminal { background: linear-gradient(135deg, #0f0f0f 50%, #2962ff 50%); }
+
 .platrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14.5px; font-weight: 600; }
 .platrow:last-child { border-bottom: none; }
 .platmeta { color: var(--muted); font-size: 11.5px; display: block; font-weight: 400; margin-top: 2px; }
