@@ -33,6 +33,7 @@ function montar() {
       insertBefore: function (h, ref) { this.hijos.push(h); h.parentNode = this; return h; },
       removeChild: function (h) {},
       addEventListener: function () {},
+      setAttribute: function (k, v) { (this.attrs = this.attrs || {})[k] = v; },
       classList: { add: function () {}, remove: function () {}, toggle: function () {} },
       // Desde el 27/08/2026 la fila tiene panel deslizable: renderWatchlist
       // busca sus piezas por selector, asi que el DOM de mentira devuelve una
@@ -205,19 +206,25 @@ ok(!/\+0.89%/.test(filasR[1].innerHTML), 'y tampoco muestra su % viejo como si f
 
 console.log('\nA4) tocar una fila abre el detalle del activo, como en Posiciones');
 // Pedido de Guzman (27/08/2026): "si las clickeo tienen que abrir su pagina
-// con sus datos como en las posiciones". El detalle REUSA las dos piezas de
-// graficos.js —cargarFundamentales y crearTvWidget—, no una copia parecida.
+// con sus datos como en las posiciones". El detalle REUSA cargarFundamentales
+// (graficos.js), no una copia parecida. Desde el 5/12/2026 ("muy TradingView")
+// el grafico ya no es el mini de crearTvWidget sino el de VELAS, en el mismo
+// iframe sandboxeado y sin el ancla que mandaba a TradingView: se usa ahi.
 var mD = montar();
 mD.api.renderWatchlist({ ok: true, items: ITEMS });
 var filasD = mD.elem('wlBody').hijos;
 mD.api.wlToggleDetalle(ITEMS[0], filasD[0]);
 ok(mD.fundamentalesDe === 'AAPL', 'pide los indicadores del simbolo tocado (' + mD.fundamentalesDe + ')');
-ok(mD.graficoDe === 'AAPL', 'y su grafico');
+var velas = mD.creados.filter(function (e) { return /embed-widget\/advanced-chart/.test(e.src || ''); });
+ok(velas.length === 1 && decodeURIComponent(velas[0].src).indexOf('"symbol":"AAPL"') !== -1, 'y su grafico de velas');
+ok(velas[0].attrs.sandbox === 'allow-scripts allow-same-origin allow-popups', 'sandboxeado como el de las posiciones');
+ok(mD.graficoDe === undefined, 'ya no el mini-grafico que era un link a TradingView');
 var panel = mD.creados.filter(function (e) { return /wl-detalle/.test(e.className || ''); });
 ok(panel.length === 1, 'se despliega UN panel de detalle');
-ok(/detfund/.test(panel[0].innerHTML) && /tvwrap/.test(panel[0].innerHTML), 'con las mismas cajas que el detalle de una posicion');
+var cajas = panel[0].hijos.map(function (h) { return h.className; }).join(',');
+ok(cajas === 'wl-velas,detfund', 'el grafico primero y los indicadores despues (' + cajas + ')');
 // Los numeros de una POSICION no van: en la watchlist no tenes el activo.
-ok(!/Average price|Cost basis/.test(panel[0].innerHTML),
+ok(!/Average price|Avg price|Quantity|Cost basis/.test(panel[0].hijos.map(function (h) { return h.innerHTML; }).join('')),
    'y SIN precio medio ni costo: esas celdas vacias serian una promesa incumplida');
 
 console.log('\nA5) un solo panel por vez: el detalle y la alerta no conviven');

@@ -89,8 +89,16 @@ function wlChip(it) {
     return '<span class="wl-viejo">' + (esFecha ? 'at close' : 'last known') + '</span>';
   }
   if (pct === null || pct === undefined || !isFinite(Number(pct))) return '';
-  var v = Number(pct);
-  return '<span class="' + (v >= 0 ? 'up' : 'down') + '">' + esc(signoPct(v, 2)) + '</span>';
+  return wlCambioHtml(it.precio, pct);
+}
+// El cambio del dia como lo escribe TradingView: en plata y en %, juntos y del
+// mismo color (5/12/2026). Sin precio queda solo el %.
+function wlCambioHtml(precio, pct) {
+  var v = wlNum(pct);
+  if (v === null) return '';
+  var abs = wlCambioAbs(precio, v);
+  return '<span class="' + (v >= 0 ? 'up' : 'down') + '">' +
+    (abs === null ? '' : esc((abs >= 0 ? '+' : '−') + fmtNum(Math.abs(abs))) + '&ensp;') + esc(signoPct(v, 2)) + '</span>';
 }
 
 function renderWatchlist(data) {
@@ -102,20 +110,68 @@ function renderWatchlist(data) {
   wlFilaAbierta = null;
   wlPanelEl = null; wlPanelSym = null; wlPanelTipo = null;
   // En pantalla ancha la pantalla es otra (5/12/2026): grafico grande a la
-  // izquierda y la lista a la derecha. En el telefono se sigue de largo y
-  // todo lo de abajo queda como estaba.
+  // izquierda y la lista a la derecha.
   if (wlEsEscritorio()) { renderWatchlistEscritorio(data); pintarEstadoPush(); return; }
   body.onclick = null; body.onkeydown = null;
   body.innerHTML = '';
   // Lo que se esta quitando (con su Undo vivo) no vuelve a aparecer si la
   // lista se repinta mientras tanto (el cache, un sondeo).
   var items = (data.items || []).filter(function (it) { return !(wlPendiente && it.symbol === wlPendiente.symbol); });
-  if (!items.length) {
+  // El telefono, "muy TradingView" (segundo pedido de Guzman, 5/12/2026): la
+  // misma lista de la PC —la watchlist y, debajo, la cartera por tipo— en
+  // secciones plegables, con el cambio del dia en plata y en %, y al tocar una
+  // fila el grafico de velas ahi mismo. Las filas de la watchlist conservan su
+  // gesto de deslizar (Alert / Remove); las de la cartera no tienen acciones.
+  var posiciones = (typeof lastData !== 'undefined' && lastData && lastData.posiciones) || [];
+  var secciones = wlSecciones(items, posiciones);
+  if (!secciones.length) {
     body.innerHTML = '<div class="vacio"><span class="vic">&#9734;</span><b>Nothing here yet</b>Search a ticker with the magnifier and tap +.</div>';
     pintarEstadoPush();
     return;
   }
-  items.forEach(function (it) {
+  // Con una sola seccion el titulo repetiria el de la tarjeta: no se pinta.
+  var conTitulos = secciones.length > 1;
+  var plegadas = wlPlegadas();
+  secciones.forEach(function (s) {
+    var cerrada = conTitulos && plegadas.indexOf(s.id) !== -1;
+    if (conTitulos) {
+      var tit = document.createElement('button');
+      tit.type = 'button';
+      tit.className = 'wl-sec';
+      tit.setAttribute('aria-expanded', cerrada ? 'false' : 'true');
+      tit.innerHTML = '<span class="wl-chev"></span>' + esc(s.titulo) + '<span class="wl-cuenta">' + s.filas.length + '</span>';
+      tit.onclick = function () { wlPlegar(s.id); };
+      body.appendChild(tit);
+    }
+    if (cerrada) return;
+    s.filas.forEach(function (f) {
+      body.appendChild(f.origen === 'wl' ? wlFilaTel(f.it, f) : wlFilaPosTel(f));
+    });
+  });
+  pintarEstadoPush();
+}
+
+// Una posicion de la cartera como fila de la lista del telefono: la misma
+// forma que una de la watchlist, sin el panel de acciones (no hay nada que
+// quitar ni alerta que armar: no esta en la watchlist).
+function wlFilaPosTel(f) {
+  var fila = document.createElement('div');
+  fila.className = 'wlrow';
+  var p = f.pos;
+  var identidad = (typeof celdaInstrumentoHtml === 'function')
+    ? celdaInstrumentoHtml(p)
+    : '<span class="holdcell"><span class="holdid"><span class="sym">' + esc(f.symbol) + '</span></span></span>';
+  fila.innerHTML = '<div class="wl-desliza">' + identidad +
+    '<div class="wl-spark">' + (typeof sparkDe === 'function' ? sparkDe(p) : '') + '</div>' +
+    '<div class="wl-precio"><b>' + (f.precio !== null ? esc(fmtNum(f.precio)) : '&mdash;') + '</b>' +
+    wlCambioHtml(f.precio, f.cambioPct) + '</div></div>';
+  if (typeof engancharLogos === 'function') engancharLogos(fila);
+  var cont = fila.querySelector('.wl-desliza');
+  if (cont) cont.onclick = function () { wlCerrarFilas(); wlToggleDetalle(f, fila, f); };
+  return fila;
+}
+
+function wlFilaTel(it, f) {
     var fila = document.createElement('div');
     fila.className = 'wlrow';
     var objetivo = '';
@@ -152,10 +208,8 @@ function renderWatchlist(data) {
     // Un toque en la fila abre el detalle del activo, como al tocar una
     // posicion. El gesto de deslizar tiene prioridad: si la fila esta
     // corrida, el toque la cierra y no abre nada (wlEngancharDeslizar).
-    wlEngancharDeslizar(fila, function () { wlToggleDetalle(it, fila); });
-    body.appendChild(fila);
-  });
-  pintarEstadoPush();
+    wlEngancharDeslizar(fila, function () { wlToggleDetalle(it, fila, f); });
+    return fila;
 }
 
 // ---------- Watchlist de escritorio: grafico + lista (5/12/2026) ----------
@@ -304,16 +358,7 @@ function wlFichaHtml(f, enWl, pos) {
   else if (f.cripto) nota = 'Trades 24/7';
   else nota = (typeof mercadoAbierto === 'function' && mercadoAbierto(new Date())) ? 'Market open' : 'Market closed';
   h += '<p class="wld-fnota">' + nota + '</p>';
-  if (pos) {
-    var pm = wlNum(pos.precioCompra);
-    var res = (pm !== null && pm > 0 && f.precio !== null) ? (f.precio / pm - 1) * 100 : null;
-    h += '<div class="detgrid wld-fpos">' +
-      '<span><span class="detlbl">Quantity</span><b>' + esc(typeof fmtCant === 'function' ? fmtCant(pos.qty) : String(pos.qty)) + '</b></span>' +
-      '<span><span class="detlbl">Value</span><b>' + esc(typeof fmt === 'function' ? fmt(pos.valor) : String(pos.valor)) + '</b></span>' +
-      '<span><span class="detlbl">Avg price</span><b>' + (pm !== null ? esc(fmtNum(pm)) : '&mdash;') + '</b></span>' +
-      '<span><span class="detlbl">Result</span><b class="' + (res === null ? '' : (res >= 0 ? 'up' : 'down')) + '">' +
-      (res === null ? '&mdash;' : esc(signoPct(res, 1))) + '</b></span></div>';
-  }
+  if (pos) h += wlPosHtml(pos, f.precio);
   if (enWl) {
     if (enWl.alerta) {
       h += '<p class="wld-falerta">' + (enWl.alerta.disparada ? '&#10003; Alert hit ' : 'Alert ') +
@@ -332,14 +377,47 @@ function wlFichaHtml(f, enWl, pos) {
   return h;
 }
 
-function wlGraficoCfg(simbolo, claro) {
+// Lo que hay en cartera de un simbolo: la usan la ficha de la PC y el detalle
+// del telefono.
+function wlPosHtml(pos, precio) {
+  var pm = wlNum(pos.precioCompra);
+  var res = (pm !== null && pm > 0 && precio !== null) ? (precio / pm - 1) * 100 : null;
+  return '<div class="detgrid wl-pos">' +
+    '<span><span class="detlbl">Quantity</span><b>' + esc(typeof fmtCant === 'function' ? fmtCant(pos.qty) : String(pos.qty)) + '</b></span>' +
+    '<span><span class="detlbl">Value</span><b>' + esc(typeof fmt === 'function' ? fmt(pos.valor) : String(pos.valor)) + '</b></span>' +
+    '<span><span class="detlbl">Avg price</span><b>' + (pm !== null ? esc(fmtNum(pm)) : '&mdash;') + '</b></span>' +
+    '<span><span class="detlbl">Result</span><b class="' + (res === null ? '' : (res >= 0 ? 'up' : 'down')) + '">' +
+    (res === null ? '&mdash;' : esc(signoPct(res, 1))) + '</b></span></div>';
+}
+
+// `compacto` es el del telefono: sin la columna de herramientas de dibujo, que
+// en 375 px se comeria el grafico.
+function wlGraficoCfg(simbolo, claro, compacto) {
   return {
     autosize: true, symbol: simbolo, interval: 'D', timezone: 'America/Argentina/Buenos_Aires',
     theme: claro ? 'light' : 'dark', style: '1', locale: 'en',
-    withdateranges: true, hide_side_toolbar: false, allow_symbol_change: false,
+    withdateranges: true, hide_side_toolbar: !!compacto, allow_symbol_change: false,
     save_image: false, calendar: false, details: false, hotlist: false,
     support_host: 'https://www.tradingview.com'
   };
+}
+
+// El grafico de velas, en una caja: la grande de la PC y el detalle del
+// telefono. Mismo iframe sandboxeado que crearTvWidget (sin allow-forms,
+// allow-modals ni allow-top-navigation), pero SIN el ancla que lo tapa: aca el
+// grafico se usa (temporalidad, rango, zoom), no es un link a TradingView.
+function wlCrearGrafico(caja, f, compacto) {
+  var claro = (typeof esTemaClaro === 'function') && esTemaClaro();
+  var fr = document.createElement('iframe');
+  fr.src = 'https://s.tradingview.com/embed-widget/advanced-chart/?locale=en#' +
+    encodeURIComponent(JSON.stringify(wlGraficoCfg(wlTvSimbolo(f), claro, compacto)));
+  fr.setAttribute('frameborder', '0');
+  fr.setAttribute('title', 'Chart for ' + f.symbol);
+  fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups');
+  fr.setAttribute('referrerpolicy', 'origin');
+  fr.className = 'wl-iframe';
+  caja.appendChild(fr);
+  return fr;
 }
 
 // El iframe se rehace SOLO si cambio el simbolo o el tema: la lista se repinta
@@ -353,16 +431,7 @@ function wlPintarGrafico(f) {
   if (wlGraficoDe === clave) return;
   wlGraficoDe = clave;
   caja.innerHTML = '';
-  var fr = document.createElement('iframe');
-  fr.src = 'https://s.tradingview.com/embed-widget/advanced-chart/?locale=en#' +
-    encodeURIComponent(JSON.stringify(wlGraficoCfg(wlTvSimbolo(f), claro)));
-  fr.setAttribute('frameborder', '0');
-  fr.setAttribute('title', 'Chart for ' + f.symbol);
-  // Igual que crearTvWidget: sin allow-forms/allow-modals/allow-top-navigation.
-  fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups');
-  fr.setAttribute('referrerpolicy', 'origin');
-  fr.className = 'wld-iframe';
-  caja.appendChild(fr);
+  wlCrearGrafico(caja, f, false);
 }
 
 function wlPintarFicha(f, secciones) {
@@ -464,7 +533,9 @@ function wlPlegar(id) {
 // Llegan precios nuevos de la cartera (render, arranque.js): la lista los
 // muestra si la pantalla esta a la vista y no hay un formulario abierto.
 function wlAlLlegarPrecios() {
-  if (!wlEsEscritorio() || !wlData || wlPanelEl) return;
+  // Con un panel abierto (detalle, alerta) o una fila corrida no se repinta:
+  // se llevaria puesto lo que se esta mirando. La pasada siguiente lo hace.
+  if (!wlData || wlPanelEl || wlFilaAbierta || wlPendiente) return;
   var v = document.getElementById('view-watchlist');
   if (!v || v.style.display === 'none') return;
   renderWatchlist(wlData);
@@ -656,16 +727,31 @@ function wlCerrarPanel() {
 // cargarFundamentales y crearTvWidget. Lo que NO se muestra son los numeros de
 // una posicion (precio medio, costo, resultado): en la watchlist no tenes el
 // activo, y esas tres celdas vacias serian una promesa incumplida.
-function wlToggleDetalle(it, fila) {
+function wlToggleDetalle(it, fila, f) {
   if (wlCerrarPanel() === 'detalle:' + it.symbol) return;   // segundo toque: cierra
+  var sym = String(it.symbol || '').toUpperCase();
+  // `f` es la fila en la forma comun (wlSecciones): trae si es cripto y, si
+  // esta en cartera, la posicion. Sin ella alcanza con el simbolo.
+  f = f || { symbol: sym, cripto: !!it.cripto, precio: wlNum(it.precio), pos: null };
   var d = document.createElement('div');
   d.className = 'wl-detalle';
-  d.innerHTML = '<div class="detfund"></div><div class="tvwrap"></div>';
+  // Orden: el grafico primero (las velas, 5/12/2026), despues lo que hay en
+  // cartera y al final los indicadores.
+  var g = document.createElement('div');
+  g.className = 'wl-velas';
+  d.appendChild(g);
+  if (f.pos) {
+    var p = document.createElement('div');
+    p.innerHTML = wlPosHtml(f.pos, f.precio);
+    d.appendChild(p);
+  }
+  var fund = document.createElement('div');
+  fund.className = 'detfund';
+  d.appendChild(fund);
   fila.parentNode.insertBefore(d, fila.nextSibling);
   wlPanelEl = d; wlPanelSym = it.symbol; wlPanelTipo = 'detalle';
-  var sym = String(it.symbol || '').toUpperCase();
-  if (typeof crearTvWidget === 'function') crearTvWidget(d.querySelector('.tvwrap'), sym);
-  if (typeof cargarFundamentales === 'function') cargarFundamentales(sym, d.querySelector('.detfund'));
+  wlCrearGrafico(g, f, true);
+  if (typeof cargarFundamentales === 'function') cargarFundamentales(sym, fund);
 }
 
 // El formulario de alerta, en el mismo lugar y con la misma regla: uno por vez.

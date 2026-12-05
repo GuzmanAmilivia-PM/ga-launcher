@@ -9,8 +9,10 @@
 //     lista con el MISMO símbolo no rehaga el iframe (se perdería el zoom);
 //   - que el gráfico siga siendo un iframe sandboxeado de TradingView, dentro
 //     de lo que la CSP permite;
-//   - y sobre todo que EL TELÉFONO NO SE ENTERE: sin pantalla ancha la lista
-//     se pinta como siempre y las reglas nuevas viven dentro del @media.
+//   - que el TELÉFONO muestre la misma lista a su manera (segundo pedido,
+//     "muy tradingview"): secciones plegables, filas deslizables solo en la
+//     watchlist, y las velas al tocar una fila;
+//   - y que las reglas de la reja de dos paneles vivan dentro del @media.
 // No mide geometría (no hay navegador): eso se miró a mano a 1440 y a 375 px.
 var ruta = require('./_ruta');
 var fs = require('fs');
@@ -42,7 +44,12 @@ function montar(ancho) {
       // Las filas del telefono buscan sus piezas (los dos botones, la capa
       // deslizable): a un elemento CREADO se le contesta una pieza; a los del
       // documento, nada (asi el foco de la lista ancha no encuentra a quien darselo).
-      querySelector: function () { return this.tag ? { style: {}, addEventListener: function () {}, offsetWidth: 148 } : null; },
+      querySelector: function (sel) {
+        if (!this.tag) return null;
+        this._p = this._p || {};
+        if (!this._p[sel]) this._p[sel] = { style: {}, addEventListener: function () {}, offsetWidth: 148 };
+        return this._p[sel];
+      },
       querySelectorAll: function () { return []; },
       contains: function () { return false; }
     };
@@ -244,15 +251,54 @@ m3.api.renderWatchlist({ ok: true, items: [{ symbol: 'A"><B', nombre: 'x', preci
 ok(m3.elem('wlBody').innerHTML.indexOf('data-sym="A"><B"') === -1 && /data-sym="A&quot;&gt;&lt;B"/.test(m3.elem('wlBody').innerHTML),
   'el simbolo pasa por esc() antes del atributo');
 
-console.log('\nI) EL TELEFONO NO SE ENTERA');
+console.log('\nI) el telefono: la misma lista, a su manera');
 var t = montar(false);
 t.api.renderWatchlist({ ok: true, items: ITEMS });
-ok(t.elem('wlBody').hijos.length === 3, 'las 3 filas deslizables de siempre');
-ok(/class="wl-desliza"/.test(t.elem('wlBody').hijos[0].innerHTML), 'con su capa deslizable');
-ok(t.elem('wlBody').innerHTML === '', 'sin encabezado ni secciones');
-ok(t.iframes().length === 0, 'sin grafico grande');
-ok(t.fundamentales.length === 0 && t.elem('wlFichaCab').innerHTML === '', 'sin ficha');
-ok(!/VOO|NVDA/.test(t.elem('wlBody').hijos.map(function (h) { return h.innerHTML; }).join('')), 'y sin las posiciones de la cartera');
+var hijos = t.elem('wlBody').hijos;
+var titulos = hijos.filter(function (h) { return h.className === 'wl-sec'; });
+var filasT = hijos.filter(function (h) { return h.className === 'wlrow'; });
+ok(titulos.length === 4 && /Watchlist/.test(titulos[0].innerHTML) && /ETFs/.test(titulos[1].innerHTML), 'las cuatro secciones, con su titulo');
+ok(filasT.length === 6, '6 filas: 3 de watchlist + VOO + NVDA + BTC (' + filasT.length + ')');
+ok(hijos[0] === titulos[0] && hijos[1] === filasT[0] && hijos[4] === titulos[1], 'cada titulo arriba de sus filas');
+ok(/class="wl-desliza"/.test(filasT[0].innerHTML) && /class="wl-acciones"/.test(filasT[0].innerHTML), 'las de la watchlist siguen deslizables (Alert / Remove)');
+ok(/class="wl-desliza"/.test(filasT[3].innerHTML) && !/wl-acciones/.test(filasT[3].innerHTML), 'las de la cartera no tienen acciones que deslizar');
+ok(/\+2\.74&ensp;\+1\.20%/.test(filasT[0].innerHTML), 'el cambio del dia en plata y en %, juntos');
+ok(/668|520\.00/.test(filasT[3].innerHTML) && /-0\.40%/.test(filasT[3].innerHTML), 'una posicion: su precio y su % del dia');
+ok(t.elem('wlBody').innerHTML === '', 'sin el encabezado de columnas de la PC');
+ok(t.iframes().length === 0 && t.fundamentales.length === 0, 'sin grafico hasta que se toca una fila');
+ok(t.elem('wlFichaCab').innerHTML === '', 'y sin la ficha de la PC');
+// Tocar una posicion: las velas ahi mismo, con lo que hay en cartera.
+filasT[3].parentNode = t.elem('wlBody');
+filasT[3].querySelector('.wl-desliza').onclick();
+var ifT = t.iframes();
+ok(ifT.length === 1 && /embed-widget\/advanced-chart/.test(ifT[0].src), 'tocar una fila abre el grafico de velas');
+var cfgT = JSON.parse(decodeURIComponent(ifT[0].src.split('#')[1]));
+ok(cfgT.symbol === 'VOO' && cfgT.hide_side_toolbar === true && cfgT.withdateranges === true, 'de ese simbolo, sin la columna de dibujo (no entra en 375 px)');
+var det = t.creados.filter(function (e) { return e.className === 'wl-detalle'; })[0];
+ok(det && det.hijos[0].className === 'wl-velas' && /Quantity/.test(det.hijos[1].innerHTML) && det.hijos[2].className === 'detfund',
+  'el detalle: velas, lo que hay en cartera, indicadores');
+ok(t.fundamentales.join(',') === 'VOO', 'y pide los indicadores');
+// Con el detalle abierto, los precios nuevos no repintan (se lo llevarian puesto).
+t.elem('view-watchlist').style.display = '';
+var nAntes = t.creados.length;
+t.api.wlAlLlegarPrecios();
+ok(t.creados.length === nAntes, 'con un detalle abierto, los precios nuevos esperan');
+// Plegar una seccion.
+titulos[1].onclick();
+hijos = t.elem('wlBody').hijos;
+var recientes = t.creados.slice(nAntes);
+ok(recientes.filter(function (h) { return h.className === 'wlrow'; }).length === 5, 'plegar ETFs saca su fila (quedan 5)');
+ok(recientes.filter(function (h) { return h.className === 'wl-sec'; })[1].attrs['aria-expanded'] === 'false', 'y el titulo lo dice');
+ok(JSON.parse(t.guardado.ga_wl_plegadas).join(',') === 'etf', 'lo plegado se recuerda (la misma llave que la PC)');
+var nPlegado = t.creados.length;
+t.api.wlAlLlegarPrecios();
+ok(t.creados.length > nPlegado, 'sin nada abierto, los precios nuevos de la cartera repintan la lista');
+// Sin posiciones (o con una sola seccion) no hay titulos: repetirian el de la tarjeta.
+var sinPos = montar(false);
+
+var soloWl = sinPos.api.wlSecciones(ITEMS, []);
+ok(soloWl.length === 1, 'solo la watchlist: una seccion');
+ok(/secciones\.length > 1/.test(codigo), 'y con una sola seccion no se pinta el titulo');
 // Sin paneles.js cargado (los otros arneses evalúan este bloque suelto) tampoco.
 ok(/function wlEsEscritorio\(\) \{ return typeof esEscritorio === 'function' && esEscritorio\(\); \}/.test(codigo),
   'el modo ancho se decide con esEscritorio (paneles.js): un solo umbral');
@@ -273,6 +319,8 @@ var bloque = bloqueMedia(css, 'min-width: 1100px');
 var fuera = css.replace(bloque, '');
 ok(/\.wld-solo\s*\{\s*display:\s*none;?\s*\}/.test(fuera), 'fuera del @media, las cajas nuevas no se ven');
 ok(/\.wld-solo\s*\{\s*display:\s*block;?\s*\}/.test(bloque), 'adentro, si');
+ok(/\.wl-sec\s*\{[^}]*min-height:\s*40px/.test(fuera) && /\.wl-velas\s*\{[^}]*height:\s*380px/.test(fuera) && /\.wl-iframe\s*\{/.test(fuera),
+  'lo del telefono (titulos de seccion, caja de las velas) vive FUERA del @media');
 var sueltas = (fuera.match(/[^{}]*\.wld-[\w-]+[^{}]*\{/g) || []).filter(function (r) { return !/^\s*(\/\*[\s\S]*\*\/\s*)?\.wld-solo\s*\{$/.test(r); });
 ok(sueltas.length === 0, 'ninguna otra regla .wld-* fuera del @media (' + sueltas.length + ')');
 ok(!/#wlGrafico|#wlFicha|#wlLista/.test(fuera.replace(/\/\*[\s\S]*?\*\//g, '')), 'ni reglas para las cajas nuevas');
