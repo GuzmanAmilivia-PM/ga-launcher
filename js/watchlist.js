@@ -273,8 +273,10 @@ function wlSecciones(items, posiciones) {
     var sym = String(p.symbol || '').toUpperCase();
     var tipo = (p.tipo === 'etf' || p.tipo === 'cripto' || p.tipo === 'cash') ? p.tipo : (p.cripto ? 'cripto' : 'accion');
     // Lo que no cotiza no va a una lista de mercado: el cash, el dolar
-    // digital y el fondo de Itau (que no tiene grafico).
-    if (!sym || tipo === 'cash' || sym === 'USDT' || sym === 'LIQUIDEZ' || sym === 'ITAU' || p.gfTicker || vistos[sym]) return;
+    // digital y el fondo de Itau (que no tiene grafico). OJO: gfTicker NO sirve
+    // para esto —lo trae casi toda la cartera (VOO: "VOO")—; filtrar por el
+    // dejo la lista de la v268 sin ETFs ni acciones (5/12/2026).
+    if (!sym || tipo === 'cash' || sym === 'USDT' || sym === 'LIQUIDEZ' || sym === 'ITAU' || vistos[sym]) return;
     vistos[sym] = true;
     porId[tipo].push({
       origen: 'pos', symbol: sym, nombre: p.nombre || '', logo: p.logo || null, tipo: tipo, cripto: tipo === 'cripto',
@@ -301,7 +303,13 @@ function wlBuscarFila(secciones, sym) {
 
 // El simbolo como lo entiende TradingView: una cripto es su par contra USDT
 // en Binance (lo mismo que hace el detalle de una posicion).
-function wlTvSimbolo(f) { return f.cripto ? ('BINANCE:' + f.symbol + 'USDT') : f.symbol; }
+// Una accion de Paris llega con gfTicker "EPA:TEP": TradingView la llama
+// EURONEXT:TEP (con el simbolo pelado mostraria otra empresa o nada).
+function wlTvSimbolo(f) {
+  if (f.cripto) return 'BINANCE:' + f.symbol + 'USDT';
+  if (f.pos && /^EPA:/.test(String(f.pos.gfTicker || ''))) return 'EURONEXT:' + f.symbol;
+  return f.symbol;
+}
 
 function wlPlegadas() {
   try { return JSON.parse(localStorage.getItem('ga_wl_plegadas') || '[]') || []; } catch (e) { return []; }

@@ -121,9 +121,9 @@ var ITEMS = [
   { symbol: 'NA9', nombre: 'Europea', precio: null, cambioPct: null, enVivo: false, alerta: null }
 ];
 var POSICIONES = [
-  { symbol: 'VOO', nombre: 'Vanguard S&P 500', tipo: 'etf', precioActual: 520, cambioDia: -0.4, qty: 10, valor: 5200, precioCompra: 400 },
-  { symbol: 'NVDA', nombre: 'Nvidia', tipo: 'accion', precioActual: 138.81, cambioDia: -7.81, qty: 5, valor: 694.05, precioCompra: null },
-  { symbol: 'BTC', nombre: 'Bitcoin', tipo: 'cripto', cripto: true, precioActual: 90000, cambioDia: null, qty: 0.1, valor: 9000 },
+  { symbol: 'VOO', nombre: 'Vanguard S&P 500', tipo: 'etf', gfTicker: 'VOO', precioActual: 520, cambioDia: -0.4, qty: 10, valor: 5200, precioCompra: 400 },
+  { symbol: 'NVDA', nombre: 'Nvidia', tipo: 'accion', gfTicker: 'NVDA', precioActual: 138.81, cambioDia: -7.81, qty: 5, valor: 694.05, precioCompra: null },
+  { symbol: 'BTC', nombre: 'Bitcoin', tipo: 'cripto', cripto: true, gfTicker: 'CURRENCY:BTCUSD', precioActual: 90000, cambioDia: null, qty: 0.1, valor: 9000 },
   { symbol: 'USDT', nombre: 'Tether', tipo: 'cripto', cripto: true, precioActual: 1, qty: 50, valor: 50 },
   { symbol: 'LIQUIDEZ', nombre: 'Cash', tipo: 'cash', valor: 1000 },
   { symbol: 'ITAU', nombre: 'Fondo Itau', tipo: 'accion', gfTicker: null, precioActual: 10, valor: 500 },
@@ -139,6 +139,21 @@ ok(secs[2].filas.length === 1 && secs[2].filas[0].symbol === 'NVDA', 'una posici
 ok(secs[3].filas.length === 1 && secs[3].filas[0].symbol === 'BTC', 'USDT no va a una lista de mercado');
 var todos = [].concat.apply([], secs.map(function (s) { return s.filas.map(function (f) { return f.symbol; }); }));
 ok(todos.indexOf('LIQUIDEZ') === -1 && todos.indexOf('ITAU') === -1, 'ni el cash ni el fondo de Itau');
+// La forma REAL (leida de produccion el 5/12/2026): casi toda posicion trae
+// gfTicker. La v268 filtraba por el y la cartera de Guzman quedaba sin ETFs ni
+// acciones; la muestra de entonces no lo traia y los tests pasaban igual.
+var reales = m.api.wlSecciones([], [
+  { symbol: 'VOO', tipo: 'etf', gfTicker: 'VOO', cripto: false, precioActual: 1 },
+  { symbol: 'ASML', tipo: 'accion', gfTicker: 'ASML', cripto: false, precioActual: 1 },
+  { symbol: 'TEP', tipo: 'accion', gfTicker: 'EPA:TEP', cripto: false, precioActual: 1 },
+  { symbol: 'ITAU', tipo: 'cash', gfTicker: null, cripto: false },
+  { symbol: 'ETH', tipo: 'cripto', gfTicker: 'CURRENCY:ETHUSD', cripto: true, precioActual: 1 },
+  { symbol: 'RUNE', tipo: 'cripto', gfTicker: null, cripto: true, precioActual: 1 }
+]);
+ok(reales.map(function (s) { return s.id + s.filas.length; }).join(',') === 'etf1,accion2,cripto2',
+  'con gfTicker (la forma real) la cartera entra ENTERA: ' + reales.map(function (s) { return s.id + s.filas.length; }).join(','));
+ok(m.api.wlTvSimbolo(reales[1].filas[1]) === 'EURONEXT:TEP', 'una accion de Paris (EPA:TEP) se le pide a TradingView como EURONEXT:TEP');
+ok(m.api.wlTvSimbolo(reales[1].filas[0]) === 'ASML', 'y una de EEUU, tal cual');
 ok(m.api.wlSecciones([], []).length === 0, 'sin nada, no hay secciones (ni titulos vacios)');
 ok(m.api.wlSecciones(ITEMS, []).length === 1, 'una seccion sin filas no se pinta');
 var pltr = secs[0].filas[1];
