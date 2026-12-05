@@ -742,6 +742,25 @@ html.light .wl-detalle { background: rgba(20,40,80,.035); }
 .wl-iframe { width: 100%; height: 100%; border: 0; display: block; }
 .wl-pos { gap: 12px 20px; margin-bottom: 4px; }
 .wl-pos b { font-size: 13.5px; }
+/* El grafico propio de la Watchlist (velas.js, 5/12/2026) y su barra: los
+   rangos a la izquierda y, a la derecha, el boton que pasa al de TradingView.
+   Vale en la PC y en el detalle del telefono, por eso va fuera del @media.
+   Los colores son los del widget (los mismos --tv-* de la Watchlist de PC):
+   el grafico es un canvas y trae los suyos desde velasPaleta. */
+.velas-caja { --v-bg: #0f0f0f; --v-line: #2a2a2a; --v-text: #dbdbdb; --v-muted: #8c8c8c; display: flex; flex-direction: column; height: 100%; background: var(--v-bg); color: var(--v-text); font-family: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif; letter-spacing: 0; }
+html.light .velas-caja { --v-bg: #ffffff; --v-line: #e0e3eb; --v-text: #131722; --v-muted: #6a6d78; }
+.velas-barra { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--v-line); flex: 0 0 auto; }
+.velas-rango, .velas-modo { background: none; border: 0; color: var(--v-muted); font-family: inherit; font-size: 13px; padding: 6px 9px; min-height: 32px; border-radius: 4px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.velas-rango:hover, .velas-modo:hover { color: var(--v-text); background: var(--v-line); }
+.velas-rango.sel { color: var(--v-text); background: var(--v-line); font-weight: 600; }
+.velas-modo { margin-left: auto; border: 1px solid var(--v-line); flex: 0 0 auto; }
+.wl-velas .velas-rango { padding: 6px 7px; }
+.velas-cuerpo { position: relative; flex: 1 1 auto; min-height: 0; }
+.velas-lienzo { position: absolute; inset: 0; }
+.velas-leyenda { position: absolute; left: 10px; top: 8px; right: 70px; z-index: 3; font-size: 12px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.velas-leyenda b { font-weight: 600; margin-right: 6px; }
+.velas-ohlc.up { color: #089981; font-weight: 400; } .velas-ohlc.down { color: #f23645; font-weight: 400; }
+.velas-estado { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; margin: 0; color: var(--v-muted); font-size: 13px; pointer-events: none; }
 /* El boton que esconde el menu lateral solo existe en pantalla ancha. */
 .lat-toggle { display: none; }
 /* Las dos cajas de la Watchlist de escritorio (el grafico grande y la ficha)

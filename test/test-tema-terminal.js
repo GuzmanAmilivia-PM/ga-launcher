@@ -96,8 +96,8 @@ ok(/html\[data-fondo="terminal"\] \.card,[^{]*\{\s*border-radius:\s*6px/.test(si
 ok(/html\[data-fondo="terminal"\] \.card\s*\{\s*box-shadow:\s*none/.test(sin), 'y planos, sin sombra');
 ok(/\.fdot-terminal\s*\{[^}]*#2962ff/.test(sin), 'el punto de Settings se distingue del de Graphite');
 var soloTerminal = sin.split('\n').filter(function (l) { return /font-family:[^;]*"Trebuchet MS"/.test(l); });
-ok(soloTerminal.every(function (l) { return /data-fondo="terminal"|#view-watchlist|^\s{4}font-family/.test(l); }),
-  'Trebuchet solo en Terminal y en la Watchlist de PC: el resto de la app conserva su letra');
+ok(soloTerminal.every(function (l) { return /data-fondo="terminal"|#view-watchlist|^\s{4}font-family|^\.velas-caja/.test(l); }),
+  'Trebuchet solo en Terminal, en la Watchlist de PC y en el grafico propio: el resto de la app conserva su letra');
 
 console.log('\n' + asserts + ' asserts, ' + fallos + ' fallas');
 process.exit(fallos ? 1 : 0);

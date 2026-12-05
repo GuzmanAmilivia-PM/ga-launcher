@@ -23,6 +23,7 @@ var wlCargando = false;
 var wlPanelEl = null;       // el panel vivo (se crea por fila, no vive en el HTML)
 var wlPanelSym = null;      // de que simbolo es
 var wlPanelTipo = null;     // 'detalle' | 'alerta'
+var wlDetalleCaja = null;   // la caja del grafico del detalle abierto (telefono)
 
 function wlTiene(sym) {
   var s = String(sym || '').toUpperCase();
@@ -414,7 +415,7 @@ function wlGraficoCfg(simbolo, claro, compacto) {
 // telefono. Mismo iframe sandboxeado que crearTvWidget (sin allow-forms,
 // allow-modals ni allow-top-navigation), pero SIN el ancla que lo tapa: aca el
 // grafico se usa (temporalidad, rango, zoom), no es un link a TradingView.
-function wlCrearGrafico(caja, f, compacto) {
+function wlCrearGraficoTv(caja, f, compacto) {
   var claro = (typeof esTemaClaro === 'function') && esTemaClaro();
   var fr = document.createElement('iframe');
   fr.src = 'https://s.tradingview.com/embed-widget/advanced-chart/?locale=en#' +
@@ -428,15 +429,114 @@ function wlCrearGrafico(caja, f, compacto) {
   return fr;
 }
 
-// El iframe se rehace SOLO si cambio el simbolo o el tema: la lista se repinta
-// con cada tanda de precios y rehacerlo ahi borraria el zoom y lo dibujado.
+// ---------- El grafico propio y el de TradingView (5/12/2026) ----------
+// Pedido de Guzman: "que tenga marcada en la grafica la alerta y se pueda
+// mover". El widget no deja (caja cerrada), asi que el grafico de fabrica pasa
+// a ser el NUESTRO (velas.js): velas del servidor y la alerta como una linea
+// que se arrastra. El de TradingView queda a un boton, para los indicadores y
+// las herramientas de dibujo. La eleccion se recuerda. Sin velas.js (o si las
+// velas no llegan) va el widget, como antes.
+var WL_GRAFICO_KEY = 'ga_wl_grafico';
+function wlModoGrafico() {
+  if (typeof velasMontar !== 'function') return 'tv';
+  try { return localStorage.getItem(WL_GRAFICO_KEY) === 'tv' ? 'tv' : 'propio'; } catch (e) { return 'propio'; }
+}
+function wlItemDe(sym) {
+  var items = (wlData && wlData.items) || [];
+  for (var i = 0; i < items.length; i++) if (String(items[i].symbol || '').toUpperCase() === sym) return items[i];
+  return null;
+}
+function wlAlertaDe(sym) {
+  var it = wlItemDe(sym);
+  return it && it.alerta && wlNum(it.alerta.precio) !== null ? { precio: wlNum(it.alerta.precio), disparada: !!it.alerta.disparada } : null;
+}
+// La alerta, soltada en otro precio del grafico. `hecho(false)` le devuelve la
+// linea a donde estaba. No recarga la lista (en el telefono cerraria el
+// detalle que se esta mirando): la alerta nueva queda en memoria y la PC
+// repinta con eso.
+function wlMoverAlerta(sym, precio, hecho) {
+  var it = wlItemDe(sym);
+  if (!it) { hecho(false); return; }
+  var falla = function (txt) {
+    hecho(false);
+    if (typeof avisoFlotante === 'function') avisoFlotante(esc(txt), false);
+  };
+  google.script.run.withSuccessHandler(function (res) {
+    if (!res || res.ok === false) { falla((res && res.mensajes || ['Could not save the alert.']).join(' ')); return; }
+    hecho(true);
+    var ref = wlNum(it.precio);
+    it.alerta = { precio: precio, direccion: (ref !== null && precio < ref) ? 'baja' : 'sube', disparada: false };
+    if (typeof avisoFlotante === 'function') avisoFlotante('Alert for ' + esc(sym) + ' moved to ' + esc(fmtNum(precio)) + '.', true);
+    if (typeof suscribirPush === 'function') suscribirPush();
+    if (wlEsEscritorio()) renderWatchlist(wlData);
+  }).withFailureHandler(function (err) { falla(msgErr(err, 'The alert')); })
+    .alertaWatchlist({ symbol: sym, precio: precio, referencia: it.precio });
+}
+
+// Monta en `caja` el grafico de `f` con su barra (rangos y el boton que
+// alterna). El control de las velas propias queda en caja.wlCtl (null si lo
+// que hay es el widget). `forzado` = 'tv' cuando las velas no llegaron: va el
+// widget sin tocar la eleccion guardada.
+function wlCrearGrafico(caja, f, compacto, forzado) {
+  caja.wlCtl = null;
+  if (typeof velasMontar !== 'function') return wlCrearGraficoTv(caja, f, compacto);
+  var modo = forzado || wlModoGrafico();
+  caja.innerHTML = '';
+  var marco = document.createElement('div');
+  marco.className = 'velas-caja';
+  var barra = document.createElement('div');
+  barra.className = 'velas-barra';
+  var cuerpo = document.createElement('div');
+  cuerpo.className = 'velas-cuerpo';
+  marco.appendChild(barra);
+  marco.appendChild(cuerpo);
+  caja.appendChild(marco);
+  if (modo === 'propio') {
+    caja.wlCtl = velasMontar(cuerpo, f, {
+      barra: barra,
+      alerta: wlAlertaDe(f.symbol),
+      alMoverAlerta: function (precio, hecho) { wlMoverAlerta(f.symbol, precio, hecho); },
+      alFallar: function () {
+        if (caja.wlCtl) caja.wlCtl.destruir();
+        wlCrearGrafico(caja, f, compacto, 'tv');
+      }
+    });
+  } else {
+    wlCrearGraficoTv(cuerpo, f, compacto);
+  }
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'velas-modo';
+  // En el telefono la barra mide 280 px: con los seis rangos no entra la
+  // palabra entera.
+  b.textContent = modo === 'propio' ? (compacto ? 'TV' : 'TradingView') : 'Chart';
+  b.setAttribute('aria-label', modo === 'propio' ? 'Switch to the TradingView chart' : 'Switch to the chart with your alert line');
+  b.setAttribute('title', modo === 'propio' ? 'Indicators and drawing tools (TradingView)' : 'Back to the chart with your alert line');
+  b.onclick = function () {
+    try { localStorage.setItem(WL_GRAFICO_KEY, modo === 'propio' ? 'tv' : 'propio'); } catch (e) {}
+    if (caja.wlCtl) caja.wlCtl.destruir();
+    wlCrearGrafico(caja, f, compacto);
+  };
+  barra.appendChild(b);
+}
+
+// El grafico se rehace SOLO si cambio el simbolo o el tema: la lista se
+// repinta con cada tanda de precios y rehacerlo ahi borraria el zoom y lo
+// dibujado. Con el mismo simbolo solo se le pasa la alerta, por si cambio.
 function wlPintarGrafico(f) {
   var caja = document.getElementById('wlGrafico');
   if (!caja) return;
-  if (!f) { caja.innerHTML = ''; wlGraficoDe = null; return; }
+  if (!f) {
+    if (caja.wlCtl) { caja.wlCtl.destruir(); caja.wlCtl = null; }
+    caja.innerHTML = ''; wlGraficoDe = null; return;
+  }
   var claro = (typeof esTemaClaro === 'function') && esTemaClaro();
   var clave = wlTvSimbolo(f) + '|' + (claro ? 'l' : 'd');
-  if (wlGraficoDe === clave) return;
+  if (wlGraficoDe === clave) {
+    if (caja.wlCtl) caja.wlCtl.ponerAlerta(wlAlertaDe(f.symbol));
+    return;
+  }
+  if (caja.wlCtl) { caja.wlCtl.destruir(); caja.wlCtl = null; }
   wlGraficoDe = clave;
   caja.innerHTML = '';
   wlCrearGrafico(caja, f, false);
@@ -724,6 +824,9 @@ document.addEventListener('visibilitychange', function () {
 // repinta entera cada vez que llegan datos nuevos.
 function wlCerrarPanel() {
   var era = wlPanelTipo && (wlPanelTipo + ':' + wlPanelSym);
+  // El grafico propio del detalle se desmonta (si no, queda vivo sin caja).
+  if (wlDetalleCaja && wlDetalleCaja.wlCtl) { wlDetalleCaja.wlCtl.destruir(); wlDetalleCaja.wlCtl = null; }
+  wlDetalleCaja = null;
   if (wlPanelEl && wlPanelEl.parentNode) wlPanelEl.parentNode.removeChild(wlPanelEl);
   wlPanelEl = null; wlPanelSym = null; wlPanelTipo = null;
   return era;
@@ -758,6 +861,7 @@ function wlToggleDetalle(it, fila, f) {
   d.appendChild(fund);
   fila.parentNode.insertBefore(d, fila.nextSibling);
   wlPanelEl = d; wlPanelSym = it.symbol; wlPanelTipo = 'detalle';
+  wlDetalleCaja = g;
   wlCrearGrafico(g, f, true);
   if (typeof cargarFundamentales === 'function') cargarFundamentales(sym, fund);
 }
