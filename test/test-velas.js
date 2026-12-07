@@ -150,13 +150,9 @@ var VELAS = [[1000, 100, 110, 95, 105, 500], [2000, 105, 108, 99, 101, 0], [3000
   ok(m.reg.lineas.length === 1 && m.reg.lineas[0].op.price === 110 && m.reg.lineas[0].op.title === 'Alert' && m.reg.lineas[0].op.axisLabelVisible === true,
     'la alerta, una linea en su precio, con su etiqueta');
   var lienzo = caja.hijos[0], leyenda = caja.hijos[1], estado = caja.hijos[2];
-  ok(estado.style.display === 'none' && /SPCX/.test(leyenda.innerHTML) && /C 119/.test(leyenda.innerHTML), 'se va el "Loading" y la leyenda muestra la ultima vela');
-  var esc2 = montar();
-  var cajaX = esc2.elem('div');
-  esc2.api.velasMontar(cajaX, { symbol: '<b>X', cripto: false }, {});
-  esc2.reg.bien({ ok: true, velas: VELAS });
-  await espera();
-  ok(cajaX.hijos[1].innerHTML.indexOf('<b>X') === -1 && cajaX.hijos[1].innerHTML.indexOf('&lt;b>X') !== -1, 'el simbolo pasa por esc()');
+  ok(estado.style.display === 'none' && /C 119/.test(leyenda.innerHTML), 'se va el "Loading" y la leyenda muestra la ultima vela');
+  // Desde el 7/12/2026 la leyenda no repite el simbolo (cortaba el cierre).
+  ok(leyenda.innerHTML.indexOf('SPCX') === -1, 'sin repetir el simbolo');
   // La escala incluye la alerta.
   var info = m.reg.serieOp.autoscaleInfoProvider(function () { return { priceRange: { minValue: 120, maxValue: 180 } }; });
   ok(info.priceRange.minValue === 110, 'la escala de precios baja hasta la alerta');
@@ -178,7 +174,7 @@ var VELAS = [[1000, 100, 110, 95, 105, 500], [2000, 105, 108, 99, 101, 0], [3000
   ok(congelada.priceRange.minValue === 110 && congelada.priceRange.maxValue === 180, 'mientras se arrastra, la escala queda quieta');
   lienzo.oyentes.pointerup(ev(75.2039));
   ok(movidas.length === 1 && movidas[0].p === 124.8, 'al soltar se guarda UNA vez, con ese precio');
-  ok(m.reg.chart.opciones[m.reg.chart.opciones.length - 1].handleScroll === true, 'y el grafico vuelve a desplazarse');
+  ok(m.reg.chart.opciones[m.reg.chart.opciones.length - 1].handleScroll.horzTouchDrag === true, 'y el grafico vuelve a desplazarse');
   ok(m.reg.lineas[m.reg.lineas.length - 1].op.price === 124.8, 'la linea queda donde se solto');
   movidas[0].hecho(false);
   ok(m.reg.lineas[m.reg.lineas.length - 1].op.price === 110, 'si el servidor no la guarda, la linea vuelve a donde estaba');

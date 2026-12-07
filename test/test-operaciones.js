@@ -106,6 +106,8 @@ function montar() {
       };
     })() } }
   };
+  // El fmtNum de verdad: el precio de cada fila pasa por el (7/12/2026).
+  ctx.fmtNum = new Function(html.match(/function fmtNum\(n\) \{[\s\S]*?\n\}/)[0] + '\nreturn fmtNum;')();
   var nombres = Object.keys(ctx);
   var fn = new Function(nombres.join(','),
     codigo + '\nreturn { render: renderOperaciones, cargar: cargarOperaciones, cargado: function () { return opsCargadas; } };');

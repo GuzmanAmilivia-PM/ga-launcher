@@ -18,6 +18,13 @@ var VAPID_PUBLIC = 'BGjJZeqfHKPsNKP050JPlY6iKV-VHFp62Kygt151iviQXZvHbe7l_HfAFsLj
 
 var wlData = null;          // lo ultimo pintado (items del Worker)
 var wlCargando = false;
+var wlPedidoNum = 0;        // solo vale la respuesta del ultimo pedido
+var wlPedidoMs = 0;         // cuando salio
+var WL_REFRESCO_MS = 60000;
+var wlSinRed = '';          // el aviso de "no se pudo actualizar" (vacio = anda)
+var wlRepintarPend = false; // llegaron datos con algo abierto: se pinta al cerrarlo
+var wlQuitando = {};        // simbolos cuyo borrado esta viajando al Worker
+var wlFilasTel = {};        // simbolo -> su fila del telefono (las de la watchlist)
 // UN solo panel desplegado por vez, sea el detalle del activo o el formulario
 // de la alerta: los dos salen de la misma fila y verlos juntos era ruido.
 var wlPanelEl = null;       // el panel vivo (se crea por fila, no vive en el HTML)
@@ -39,22 +46,67 @@ function cargarWatchlist(forzar) {
   // pinta al entrar, exista o no red — si no, un fallo de carga lo dejaba
   // clavado en "Checking...".
   pintarEstadoPush();
-  var c = cacheLeer('ga_cache_wl');
-  if (c && c.data) renderWatchlist(c.data);
+  // Lo forzado (Refresh, o despues de un cambio) no pinta antes el cache: ahi
+  // puede estar todavia lo que se acaba de quitar. Salvo que no haya nada.
+  if (!forzar || !wlData) {
+    var c = cacheLeer('ga_cache_wl');
+    if (c && c.data) wlMostrar(c.data);
+  }
   if (wlCargando && !forzar) return;
+  wlPedirLista();
+}
+
+// Hay algo abierto que un repintado se llevaria puesto: un panel (detalle o
+// alerta), una fila corrida o un Undo vivo.
+function wlOcupada() { return !!(wlPanelEl || wlFilaAbierta || wlPendiente); }
+
+// Datos nuevos: se guardan siempre y se pintan si no hay nada abierto; si lo
+// hay, al cerrarlo (wlRepintarAlCerrar).
+function wlMostrar(d) {
+  wlData = d;
+  if (wlOcupada()) wlRepintarPend = true;
+  else renderWatchlist(d);
+}
+// Espera un instante: cerrar suele ser el primer paso de abrir otra cosa (y la
+// fila corrida tarda 220 ms en volver a su lugar).
+function wlRepintarAlCerrar() {
+  if (!wlRepintarPend) return;
+  setTimeout(function () {
+    if (wlRepintarPend && wlData && !wlOcupada()) renderWatchlist(wlData);
+  }, 260);
+}
+
+// La lista quedo cambiada aca (una alerta, un simbolo quitado): se guarda, y la
+// respuesta de un pedido que salio antes ya no vale (traeria lo viejo).
+function wlCambioLocal() {
+  cacheGuardar('ga_cache_wl', wlData);
+  if (wlCargando) wlPedirLista();
+}
+
+function wlPedirLista() {
+  var mio = ++wlPedidoNum;
   wlCargando = true;
+  wlPedidoMs = Date.now();
   google.script.run.withSuccessHandler(function (d) {
+    if (mio !== wlPedidoNum) return;
     wlCargando = false;
+    wlSinRed = '';
     if (!d || d.ok === false) {
       errorTexto((d && d.mensajes || ['Could not load the watchlist.']).join(' '));
       return;
     }
     cacheGuardar('ga_cache_wl', d);
-    renderWatchlist(d);
+    document.getElementById('wlAviso').innerHTML = '';
+    wlMostrar(d);
   }).withFailureHandler(function (err) {
+    if (mio !== wlPedidoNum) return;
     wlCargando = false;
-    // Con cache pintado, un fallo de red no borra la lista.
-    if (!(wlData && wlData.items)) { sinCargando(); errorEnVista('wlAviso', err, 'the watchlist'); }
+    // Con la lista pintada, un fallo no la borra, pero lo dice: si no, Refresh
+    // parecia haber andado.
+    if (!(wlData && wlData.items)) { sinCargando(); errorEnVista('wlAviso', err, 'the watchlist'); return; }
+    var sinRed = /connection|offline|network/i.test(String((err && err.message) || err || ''));
+    wlSinRed = '<p class="newsempty">' + (sinRed ? 'No connection' : 'Could not refresh') + ' &mdash; showing saved prices</p>';
+    document.getElementById('wlAviso').innerHTML = wlSinRed;
   }).getWatchlist();
   function errorTexto(msj) {
     if (!(wlData && wlData.items)) sinCargando();
@@ -105,11 +157,13 @@ function wlCambioHtml(precio, pct) {
 function renderWatchlist(data) {
   wlData = data;
   var body = document.getElementById('wlBody');
-  document.getElementById('wlAviso').innerHTML = '';
+  document.getElementById('wlAviso').innerHTML = wlSinRed;
+  wlRepintarPend = false;
   // Las filas se rehacen: la que estuviera deslizada ya no existe, y dejar la
   // referencia viva haria que la proxima apertura intente cerrar un huerfano.
   wlFilaAbierta = null;
-  wlPanelEl = null; wlPanelSym = null; wlPanelTipo = null;
+  wlFilasTel = {};
+  wlCerrarPanel();   // y con el panel, su grafico de velas
   // En pantalla ancha la pantalla es otra (5/12/2026): grafico grande a la
   // izquierda y la lista a la derecha.
   if (wlEsEscritorio()) { renderWatchlistEscritorio(data); pintarEstadoPush(); return; }
@@ -117,7 +171,7 @@ function renderWatchlist(data) {
   body.innerHTML = '';
   // Lo que se esta quitando (con su Undo vivo) no vuelve a aparecer si la
   // lista se repinta mientras tanto (el cache, un sondeo).
-  var items = (data.items || []).filter(function (it) { return !(wlPendiente && it.symbol === wlPendiente.symbol); });
+  var items = wlVisibles(data);
   // El telefono, "muy TradingView" (segundo pedido de Guzman, 5/12/2026): la
   // misma lista de la PC —la watchlist y, debajo, la cartera por tipo— en
   // secciones plegables, con el cambio del dia en plata y en %, y al tocar una
@@ -152,6 +206,12 @@ function renderWatchlist(data) {
   pintarEstadoPush();
 }
 
+function wlVisibles(data) {
+  return (data.items || []).filter(function (it) {
+    return !(wlPendiente && it.symbol === wlPendiente.symbol) && !wlQuitando[it.symbol];
+  });
+}
+
 // Una posicion de la cartera como fila de la lista del telefono: la misma
 // forma que una de la watchlist, sin el panel de acciones (no hay nada que
 // quitar ni alerta que armar: no esta en la watchlist).
@@ -172,14 +232,21 @@ function wlFilaPosTel(f) {
   return fila;
 }
 
+// La columna del precio: el numero, el cambio del dia y el objetivo de la alerta.
+function wlPrecioHtml(it) {
+  var objetivo = '';
+  if (it.alerta) {
+    objetivo = '<span class="wl-objetivo">' + (it.alerta.disparada ? '&#10003; hit ' : 'alert ') +
+      (it.alerta.direccion === 'sube' ? '&#8805; ' : '&#8804; ') + esc(fmtNum(it.alerta.precio)) + '</span>';
+  }
+  return '<b>' + (it.precio !== null && it.precio !== undefined ? esc(fmtNum(it.precio)) : '&mdash;') + '</b>' +
+    wlChip(it) + objetivo;
+}
+
 function wlFilaTel(it, f) {
     var fila = document.createElement('div');
     fila.className = 'wlrow';
-    var objetivo = '';
-    if (it.alerta) {
-      objetivo = '<span class="wl-objetivo">' + (it.alerta.disparada ? '&#10003; hit ' : 'alert ') +
-        (it.alerta.direccion === 'sube' ? '&#8805; ' : '&#8804; ') + esc(fmtNum(it.alerta.precio)) + '</span>';
-    }
+    wlFilasTel[String(it.symbol || '').toUpperCase()] = fila;
     // El mes de cierres se dibuja con sparkSvg (graficos.js, que carga antes
     // que este archivo): es EL MISMO dibujo de la tarjeta de Posiciones del
     // Inicio, para que las dos pantallas cuenten el mes igual. Sin serie
@@ -195,8 +262,7 @@ function wlFilaTel(it, f) {
         '</span><span class="desc">' + esc(it.nombre || '') + '</span></span></span>';
     fila.innerHTML = '<div class="wl-desliza">' + identidad +
       '<div class="wl-spark">' + spark + '</div>' +
-      '<div class="wl-precio"><b>' + (it.precio !== null && it.precio !== undefined ? esc(fmtNum(it.precio)) : '&mdash;') + '</b>' +
-      wlChip(it) + objetivo + '</div></div>' +
+      '<div class="wl-precio">' + wlPrecioHtml(it) + '</div></div>' +
       '<div class="wl-acciones">' +
       '<button class="wl-accion alerta" aria-label="Price alert for ' + esc(it.symbol) + '">' + WL_MAS_SVG + 'Alert</button>' +
       '<button class="wl-accion quitar" aria-label="Remove ' + esc(it.symbol) + ' from the watchlist">' + WL_X_SVG + 'Remove</button>' +
@@ -204,7 +270,7 @@ function wlFilaTel(it, f) {
     if (typeof engancharLogos === 'function') engancharLogos(fila);
     var accAlerta = fila.querySelector('.wl-accion.alerta');
     var accQuitar = fila.querySelector('.wl-accion.quitar');
-    accAlerta.onclick = function () { wlCerrarFilas(); wlToggleForm(it, fila); };
+    accAlerta.onclick = function () { wlCerrarFilas(); wlToggleForm(wlItemDe(it.symbol) || it, fila); };
     accQuitar.onclick = function () { wlQuitar(it.symbol, accQuitar); };
     // Un toque en la fila abre el detalle del activo, como al tocar una
     // posicion. El gesto de deslizar tiene prioridad: si la fila esta
@@ -352,6 +418,19 @@ function wlListaEscHtml(secciones, sym) {
   return h;
 }
 
+// La rueda de Nueva York: 9:30 a 16:00 de alla, de lunes a viernes (la zona
+// horaria resuelve sola el verano y el invierno). No es mercadoAbierto
+// (arranque.js): esa franja es mas ancha a proposito, para el sondeo. No sabe
+// de feriados.
+function wlBolsaAbierta(ahora) {
+  var p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(ahora)).forEach(function (x) { p[x.type] = x.value; });
+  if (p.weekday === 'Sat' || p.weekday === 'Sun') return false;
+  var min = Number(p.hour) * 60 + Number(p.minute);
+  return min >= 9 * 60 + 30 && min < 16 * 60;
+}
+
 // La ficha del elegido: nombre, precio grande, cambio del dia, de cuando es el
 // dato y —si esta en cartera— cuanto hay. `enWl` es su fila de la watchlist
 // (o null) y `pos` su posicion (o null): un simbolo puede estar en las dos.
@@ -370,7 +449,7 @@ function wlFichaHtml(f, enWl, pos) {
   else if (f.viejo === 'last') nota = 'Last known price';
   else if (f.precio === null) nota = 'No price from the provider';
   else if (f.cripto) nota = 'Trades 24/7';
-  else nota = (typeof mercadoAbierto === 'function' && mercadoAbierto(new Date())) ? 'Market open' : 'Market closed';
+  else nota = wlBolsaAbierta(new Date()) ? 'Market open' : 'Market closed';
   h += '<p class="wld-fnota">' + nota + '</p>';
   if (pos) h += wlPosHtml(pos, f.precio);
   if (enWl) {
@@ -447,6 +526,7 @@ function wlModoGrafico() {
   try { return localStorage.getItem(WL_GRAFICO_KEY) === 'tv' ? 'tv' : 'propio'; } catch (e) { return 'propio'; }
 }
 function wlItemDe(sym) {
+  sym = String(sym || '').toUpperCase();
   var items = (wlData && wlData.items) || [];
   for (var i = 0; i < items.length; i++) if (String(items[i].symbol || '').toUpperCase() === sym) return items[i];
   return null;
@@ -455,13 +535,32 @@ function wlAlertaDe(sym) {
   var it = wlItemDe(sym);
   return it && it.alerta && wlNum(it.alerta.precio) !== null ? { precio: wlNum(it.alerta.precio), disparada: !!it.alerta.disparada } : null;
 }
+// Una alerta que el servidor ya guardo (o borro: null), puesta en la lista, en
+// el cache y en lo que se ve, sin cerrar lo que este abierto.
+function wlAplicarAlerta(sym, alerta) {
+  sym = String(sym || '').toUpperCase();
+  var it = wlItemDe(sym);
+  if (!it) return;
+  it.alerta = alerta;
+  wlCambioLocal();
+  if (!wlOcupada()) { renderWatchlist(wlData); return; }
+  wlRepintarPend = true;
+  var fila = wlFilasTel[sym];
+  var celda = fila && fila.querySelector('.wl-precio');
+  if (celda) celda.innerHTML = wlPrecioHtml(it);
+  var caja = wlEsEscritorio() ? (wlSelSym === sym ? document.getElementById('wlGrafico') : null)
+    : (String(wlPanelSym || '').toUpperCase() === sym ? wlDetalleCaja : null);
+  if (caja && caja.wlCtl) caja.wlCtl.ponerAlerta(wlAlertaDe(sym));
+}
+
 // La alerta, soltada en otro precio del grafico. `hecho(false)` le devuelve la
 // linea a donde estaba. No recarga la lista (en el telefono cerraria el
-// detalle que se esta mirando): la alerta nueva queda en memoria y la PC
-// repinta con eso.
-function wlMoverAlerta(sym, precio, hecho) {
+// detalle que se esta mirando). El aviso ofrece Undo, salvo que la alerta ya
+// hubiera sonado: volver a guardarla la re-armaria, que no es como estaba.
+function wlMoverAlerta(sym, precio, hecho, sinUndo) {
   var it = wlItemDe(sym);
   if (!it) { hecho(false); return; }
+  var antes = wlAlertaDe(sym);
   var falla = function (txt) {
     hecho(false);
     if (typeof avisoFlotante === 'function') avisoFlotante(esc(txt), false);
@@ -469,11 +568,18 @@ function wlMoverAlerta(sym, precio, hecho) {
   google.script.run.withSuccessHandler(function (res) {
     if (!res || res.ok === false) { falla((res && res.mensajes || ['Could not save the alert.']).join(' ')); return; }
     hecho(true);
+    // La direccion la decide el servidor, contra el precio de ahora: el de la
+    // pantalla puede estar atrasado.
     var ref = wlNum(it.precio);
-    it.alerta = { precio: precio, direccion: (ref !== null && precio < ref) ? 'baja' : 'sube', disparada: false };
-    if (typeof avisoFlotante === 'function') avisoFlotante('Alert for ' + esc(sym) + ' moved to ' + esc(fmtNum(precio)) + '.', true);
+    wlAplicarAlerta(sym, res.alerta || { precio: precio, direccion: (ref !== null && precio < ref) ? 'baja' : 'sube', disparada: null });
+    if (typeof avisoFlotante === 'function') {
+      var conUndo = !sinUndo && antes && !antes.disparada;
+      avisoFlotante('Alert for ' + esc(sym) + ' moved to ' + esc(fmtNum(precio)) + '.' +
+        (conUndo ? '<button type="button" class="avisoflot-accion" id="wlDeshacerAlerta">Undo</button>' : ''), true);
+      var b = conUndo ? document.getElementById('wlDeshacerAlerta') : null;
+      if (b) b.onclick = function () { b.disabled = true; wlMoverAlerta(sym, antes.precio, function () {}, true); };
+    }
     if (typeof suscribirPush === 'function') suscribirPush();
-    if (wlEsEscritorio()) renderWatchlist(wlData);
   }).withFailureHandler(function (err) { falla(msgErr(err, 'The alert')); })
     .alertaWatchlist({ symbol: sym, precio: precio, referencia: it.precio });
 }
@@ -573,16 +679,19 @@ function wlPintarFicha(f, secciones) {
   }
 }
 
+var wlLlevarALaVista = false;   // solo cuando se elige una fila, no en cada repintado
 function wlElegir(sym) {
   wlSelSym = String(sym || '').toUpperCase();
   try { localStorage.setItem('ga_wl_sel', wlSelSym); } catch (e) {}
   wlCerrarPanel();
+  wlLlevarALaVista = true;
   if (wlData) renderWatchlist(wlData);
+  wlLlevarALaVista = false;
 }
 
 function renderWatchlistEscritorio(data) {
   var body = document.getElementById('wlBody');
-  var items = (data.items || []).filter(function (it) { return !(wlPendiente && it.symbol === wlPendiente.symbol); });
+  var items = wlVisibles(data);
   var posiciones = (typeof lastData !== 'undefined' && lastData && lastData.posiciones) || [];
   var secciones = wlSecciones(items, posiciones);
   if (!secciones.length) {
@@ -599,9 +708,9 @@ function renderWatchlistEscritorio(data) {
   body.innerHTML = wlListaEscHtml(secciones, f.symbol);
   if (typeof engancharLogos === 'function') engancharLogos(body);
   var sel = body.querySelector ? body.querySelector('.wld-fila.sel') : null;
-  if (sel && conFoco && sel.focus) sel.focus();
-  // La elegida siempre a la vista (con las flechas se iba por debajo del borde).
-  if (sel && sel.scrollIntoView) { try { sel.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+  if (sel && conFoco && sel.focus) sel.focus({ preventScroll: true });
+  // La recien elegida, a la vista (con las flechas se iba por debajo del borde).
+  if (wlLlevarALaVista && sel && sel.scrollIntoView) { try { sel.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
   // UN oyente para toda la lista (las filas se rehacen en cada repintado).
   body.onclick = function (e) {
     var t = e.target && e.target.closest ? e.target : null;
@@ -644,14 +753,19 @@ function wlPlegar(id) {
 }
 
 // Llegan precios nuevos de la cartera (render, arranque.js): la lista los
-// muestra si la pantalla esta a la vista y no hay un formulario abierto.
+// muestra si la pantalla esta a la vista y no hay un formulario abierto. Y de
+// paso se piden los de la watchlist, que no vienen con la cartera: como mucho
+// uno por minuto y de a uno.
 function wlAlLlegarPrecios() {
-  // Con un panel abierto (detalle, alerta) o una fila corrida no se repinta:
-  // se llevaria puesto lo que se esta mirando. La pasada siguiente lo hace.
-  if (!wlData || wlPanelEl || wlFilaAbierta || wlPendiente) return;
+  if (!wlData) return;
   var v = document.getElementById('view-watchlist');
   if (!v || v.style.display === 'none') return;
+  // Con un panel abierto (detalle, alerta) o una fila corrida no se repinta:
+  // se llevaria puesto lo que se esta mirando. Se pinta al cerrarlo.
+  if (wlOcupada()) { wlRepintarPend = true; return; }
   renderWatchlist(wlData);
+  if (document.hidden || wlCargando || Date.now() - wlPedidoMs < WL_REFRESCO_MS) return;
+  wlPedirLista();
 }
 
 // Achicar o agrandar la ventana cruzando el umbral repinta con la otra forma;
@@ -705,6 +819,7 @@ function wlEngancharDeslizar(fila, alTocar) {
     abierto = false;
     if (wlFilaAbierta === fila) wlFilaAbierta = null;
     poner(0);
+    wlRepintarAlCerrar();
   }
   function anchoAcciones() {
     // Se mide en el momento: depende del ancho real del panel, que a su vez
@@ -806,16 +921,25 @@ function wlDeshacerQuitar() {
 // en el medio (la fila vieja ya no esta), se repinta de nuevo, ahora con ella.
 function wlVolverFila(p) {
   if (p.fila && p.fila.parentNode) p.fila.style.display = '';
-  else if (wlData) renderWatchlist(wlData);
+  else if (wlData) wlMostrar(wlData);
+  wlRepintarAlCerrar();
 }
 function wlConfirmarQuitar() {
   var p = wlPendiente;
   if (!p) return;
   wlPendiente = null;
   clearTimeout(p.reloj);
-  google.script.run.withSuccessHandler(function () {
+  // Mientras el borrado viaja, un repintado no la trae de vuelta.
+  wlQuitando[p.symbol] = true;
+  google.script.run.withSuccessHandler(function (res) {
+    delete wlQuitando[p.symbol];
+    if (wlData && !(res && res.ok === false)) {
+      wlData.items = (wlData.items || []).filter(function (it) { return it.symbol !== p.symbol; });
+      cacheGuardar('ga_cache_wl', wlData);
+    }
     cargarWatchlist(true);
   }).withFailureHandler(function (err) {
+    delete wlQuitando[p.symbol];
     wlVolverFila(p);
     errorEnVista('wlAviso', err, 'removing ' + p.symbol);
   }).quitarWatchlist({ symbol: p.symbol });
@@ -834,6 +958,7 @@ function wlCerrarPanel() {
   wlDetalleCaja = null;
   if (wlPanelEl && wlPanelEl.parentNode) wlPanelEl.parentNode.removeChild(wlPanelEl);
   wlPanelEl = null; wlPanelSym = null; wlPanelTipo = null;
+  wlRepintarAlCerrar();
   return era;
 }
 
@@ -918,6 +1043,8 @@ function wlMandarAlerta(symbol, objetivo, referencia, btn) {
     }
     wlCerrarPanel();
     suscribirPush();
+    // Lo guardado (o borrado) se ve ya; la recarga lo confirma.
+    if (res.alerta !== undefined) wlAplicarAlerta(symbol, res.alerta);
     cargarWatchlist(true);
   }).withFailureHandler(function (err) {
     btn.disabled = false;
@@ -1016,6 +1143,12 @@ var PUSH_QUE = 'price alerts, sharp moves in your positions, and the BTG reminde
 // y al volver a la app, que es cuando el permiso pudo cambiar en iOS).
 // "Checking" tambien oculta la tarjeta: es pasajero (revisarPush tarda 2,5 s
 // al abrir) y mostrarlo hacia parpadear la tarjeta en cada arranque.
+// Donde se desbloquean: en el iPhone (y el iPad, que se presenta como una Mac
+// con pantalla tactil) en los ajustes de iOS; en el resto, en el navegador.
+function wlEsIOS() {
+  var ua = String(navigator.userAgent || '');
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
 function pintarEstadoPush() {
   var el = document.getElementById('wlPushEstado');
   var card = document.getElementById('wlPushCard');
@@ -1030,11 +1163,12 @@ function pintarEstadoPush() {
   if (!pushSoportado()) {
     el.innerHTML = 'This browser cannot receive push notifications. On iPhone, the app must be added to the Home Screen.';
   } else if (Notification.permission === 'denied') {
-    el.innerHTML = 'Notifications are blocked. Enable them for this app in iOS Settings &rarr; Notifications.';
+    var donde = wlEsIOS() ? 'iOS Settings &rarr; Notifications' : 'your browser&rsquo;s site settings';
+    el.innerHTML = 'Notifications are blocked. Enable them for this app in ' + donde + '.';
     // Bloqueadas no se arreglan desde la Watchlist (ahi no hay boton que valga:
     // iOS ya no vuelve a preguntar), sino en los ajustes de iOS. Settings
     // mandaba a la pestaña equivocada (bucle de mejora, vuelta 3, 22/11/2026).
-    corto = 'Blocked: allow them in iOS Settings &rarr; Notifications.';
+    corto = 'Blocked: allow them in ' + donde + '.';
   } else if (Notification.permission === 'granted' && pushEstado.sub === true) {
     el.innerHTML = 'This phone gets ' + PUSH_QUE + ', even with the app closed.';
     corto = 'On: this phone gets alerts even with the app closed.';

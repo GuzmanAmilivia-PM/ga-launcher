@@ -70,6 +70,15 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
+<!-- Dos adelantos (7/12/2026, auditoria): la conexion con el Worker se abre
+     mientras se bajan el CSS y los js/ (el primer pedido de datos ya no paga
+     el DNS + TLS), y Manrope se pide ya, sin esperar a que el CSS diga que
+     hace falta. Los dos con crossorigin: el fetch de la API va sin
+     credenciales y una fuente siempre se pide asi; sin el atributo, el
+     navegador abre una conexion (o baja un archivo) que despues no usa. La
+     ruta de la fuente es la del @font-face de css/estilos.css. -->
+<link rel="preconnect" href="https://ga-portfolio-worker.ga-portfolio.workers.dev" crossorigin>
+<link rel="preload" as="font" type="font/woff2" crossorigin href="./fonts/manrope.woff2">
 
 <link rel="stylesheet" href="./css/estilos.css">
 </head>

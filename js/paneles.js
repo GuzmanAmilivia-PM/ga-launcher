@@ -630,8 +630,37 @@ box.innerHTML = '<div class="divdetbox"><b>' + MESES_CORTOS[mes - 1] + ' ' + esc
 document.getElementById('divExpandBtn').onclick = abrirDivModal;
 document.getElementById('divModalClose').onclick = cerrarDivModal;
 
+// La copia local de menos de media hora alcanza (7/12/2026): se pinta y no se
+// pide. No vale si despues se registro algo: toda accion de Guzman que termina
+// en loadData() (deposito, retiro, operacion, Sync) la marca vieja. La marca
+// va tambien DENTRO de la copia ('viejo'), por si la app se cierra antes de
+// volver a pedir; la respuesta buena la pisa entera (cacheGuardar).
+var APORTES_FRESCOS_MS = 30 * 60 * 1000;
+var aportesViejos = false;
+function invalidarAportes() {
+aportesViejos = true;
+var c = cacheLeer('ga_cache_apo');
+if (!c) return;
+c.viejo = true;
+try { localStorage.setItem('ga_cache_apo', JSON.stringify(c)); } catch (e) {}
+}
+function aportesFrescos() {
+var c = aportesViejos ? null : cacheLeer('ga_cache_apo');
+if (!c || c.viejo || !c.data.ok) return null;
+var edad = Date.now() - Number(c.t);
+return (edad >= 0 && edad < APORTES_FRESCOS_MS) ? c : null;
+}
 function cargarAportes(forzar) {
 apoCargado = true;
+var fresco = forzar ? null : aportesFrescos();
+if (fresco) {
+aportesFallo = false;
+renderAportes(fresco.data);
+limpiarMarca('apoCacheAviso');
+ajustarAlturaDeck();
+return;
+}
+aportesViejos = false;
 cargarConCache({
 clave: 'ga_cache_apo',
 avisoId: 'apoCacheAviso',

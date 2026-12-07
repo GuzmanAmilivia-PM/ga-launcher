@@ -92,6 +92,17 @@ function velasRangoConAlerta(min, max, precio) {
   return { min: Math.min(min, precio), max: Math.max(max, precio) };
 }
 
+// Con el dedo, la pagina se desplaza aunque el gesto empiece sobre el grafico:
+// sin vertTouchDrag la libreria suelta los deslizamientos verticales. Va entero
+// (no `true`): `handleScroll: true` prende los cuatro.
+function velasScroll() {
+  return { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false };
+}
+// La alerta se agarra con el dedo recien tras mantenerlo quieto este rato: un
+// roce al desplazar la pagina la movia, y quedaba guardada.
+var VELAS_AGARRE_MS = 350;
+var VELAS_AGARRE_PX = 8;
+
 function velasNum(n) {
   return (typeof fmtNum === 'function') ? fmtNum(n) : String(n);
 }
@@ -129,7 +140,7 @@ function velasMontar(caja, f, op) {
       b.textContent = r;
       b.setAttribute('aria-pressed', r === ctl.rango ? 'true' : 'false');
       b.onclick = function () {
-        if (ctl.rango === r) return;
+        if (ctl.rango === r) { reencuadrar(); return; }
         ctl.rango = r;
         try { localStorage.setItem(VELAS_RANGO_KEY, r); } catch (e) {}
         botones.forEach(function (x) {
@@ -142,6 +153,13 @@ function velasMontar(caja, f, op) {
       botones.push(b);
       op.barra.appendChild(b);
     });
+  }
+
+  // Tocar el rango que ya esta vuelve a encuadrarlo (despues de un zoom).
+  function reencuadrar() {
+    if (!ctl.chart || !ctl.serie) return;
+    ctl.serie.priceScale().applyOptions({ autoScale: true });
+    ctl.chart.timeScale().fitContent();
   }
 
   function fallar(motivo) {
@@ -165,9 +183,11 @@ function velasMontar(caja, f, op) {
   function pintarLeyenda(v) {
     if (!v) { leyenda.innerHTML = ''; return; }
     var sube = v.close >= v.open;
-    leyenda.innerHTML = '<b>' + esc(f.symbol) + '</b> <span class="velas-ohlc ' + (sube ? 'up' : 'down') + '">' +
-      'O ' + esc(velasNum(v.open)) + ' &nbsp;H ' + esc(velasNum(v.high)) +
-      ' &nbsp;L ' + esc(velasNum(v.low)) + ' &nbsp;C ' + esc(velasNum(v.close)) + '</span>';
+    // El cierre primero, y cada dato en su pieza: si no entran todos en un
+    // renglon, pasan al siguiente (estilos.css). El simbolo no va: ya esta al lado.
+    leyenda.innerHTML = '<span class="velas-ohlc ' + (sube ? 'up' : 'down') + '">' +
+      '<b>C ' + esc(velasNum(v.close)) + '</b> <span>O ' + esc(velasNum(v.open)) + '</span> <span>H ' + esc(velasNum(v.high)) +
+      '</span> <span>L ' + esc(velasNum(v.low)) + '</span></span>';
   }
 
   function dibujar(L, res) {
@@ -182,7 +202,8 @@ function velasMontar(caja, f, op) {
       grid: { vertLines: { color: pal.reja }, horzLines: { color: pal.reja } },
       rightPriceScale: { borderColor: pal.linea },
       timeScale: { borderColor: pal.linea, timeVisible: !!res.intradia, secondsVisible: false },
-      crosshair: { mode: 0 }
+      crosshair: { mode: 0 },
+      handleScroll: velasScroll()
     });
     ctl.serie = ctl.chart.addCandlestickSeries({
       upColor: pal.sube, downColor: pal.baja, borderVisible: false, wickUpColor: pal.sube, wickDownColor: pal.baja,
@@ -238,11 +259,23 @@ function velasMontar(caja, f, op) {
     if (!ctl.serie || !ctl.linea || !ctl.alerta) return null;
     return ctl.serie.priceToCoordinate(Number(ctl.alerta.precio));
   }
+  function soltarEspera() {
+    if (ctl.espera) { clearTimeout(ctl.espera.reloj); ctl.espera = null; }
+  }
+  function agarrar(id) {
+    ctl.arrastrando = true;
+    ctl.congelado = ctl.ultimoRango || null;
+    ctl.precioViejo = Number(ctl.alerta.precio);
+    ctl.precioNuevo = null;
+    try { lienzo.setPointerCapture(id); } catch (e2) {}
+    try { ctl.chart.applyOptions({ handleScroll: false, handleScale: false }); } catch (e3) {}
+  }
   function soltar(guardar) {
+    soltarEspera();
     if (!ctl.arrastrando) return;
     ctl.arrastrando = false; ctl.congelado = null;
     lienzo.style.cursor = '';
-    try { ctl.chart.applyOptions({ handleScroll: true, handleScale: true }); } catch (e) {}
+    try { ctl.chart.applyOptions({ handleScroll: velasScroll(), handleScale: true }); } catch (e) {}
     var nuevo = ctl.precioNuevo, viejo = ctl.precioViejo;
     ctl.precioNuevo = null;
     if (!guardar || !(nuevo > 0) || nuevo === viejo) {
@@ -261,16 +294,31 @@ function velasMontar(caja, f, op) {
   }
   if (op.alMoverAlerta && lienzo.addEventListener) {
     lienzo.addEventListener('pointerdown', function (e) {
-      if (!velasCercaDeLinea(yDe(e), yLinea(), e.pointerType === 'touch')) return;
+      var tactil = e.pointerType === 'touch';
+      soltarEspera();                  // un segundo dedo (pellizco) no agarra la linea
+      if (tactil && e.isPrimary === false) return;
+      if (!velasCercaDeLinea(yDe(e), yLinea(), tactil)) return;
+      if (tactil) {
+        ctl.espera = { x: e.clientX, y: e.clientY, reloj: setTimeout(function () {
+          ctl.espera = null;
+          if (!ctl.vivo || yLinea() === null) return;
+          agarrar(e.pointerId);
+          // Mas gruesa: "ya la tenes".
+          try { ctl.linea.applyOptions({ lineWidth: 4 }); } catch (e2) {}
+        }, VELAS_AGARRE_MS) };
+        return;
+      }
       e.preventDefault(); e.stopPropagation();
-      ctl.arrastrando = true;
-      ctl.congelado = ctl.ultimoRango || null;
-      ctl.precioViejo = Number(ctl.alerta.precio);
-      ctl.precioNuevo = null;
-      try { lienzo.setPointerCapture(e.pointerId); } catch (e2) {}
-      try { ctl.chart.applyOptions({ handleScroll: false, handleScale: false }); } catch (e3) {}
+      agarrar(e.pointerId);
     }, true);
+    // El dedo que cae sobre la linea no llega a la libreria: a los 240 ms
+    // prenderia su cruz, que se queda con el dedo hasta el toque siguiente.
+    lienzo.addEventListener('touchstart', function (e) {
+      var t = e.touches && e.touches.length === 1 ? e.touches[0] : null;
+      if (t && velasCercaDeLinea(yDe(t), yLinea(), true)) e.stopPropagation();
+    }, { passive: true, capture: true });
     lienzo.addEventListener('pointermove', function (e) {
+      if (ctl.espera && Math.max(Math.abs(e.clientX - ctl.espera.x), Math.abs(e.clientY - ctl.espera.y)) > VELAS_AGARRE_PX) soltarEspera();
       if (!ctl.arrastrando) {
         lienzo.style.cursor = velasCercaDeLinea(yDe(e), yLinea(), false) ? 'ns-resize' : '';
         return;
@@ -296,6 +344,7 @@ function velasMontar(caja, f, op) {
   };
   ctl.destruir = function () {
     ctl.vivo = false;
+    soltarEspera();
     if (ctl.chart) { try { ctl.chart.remove(); } catch (e) {} ctl.chart = null; }
   };
 

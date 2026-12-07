@@ -60,7 +60,7 @@ function montar(cfg) {
   };
   var ctx = {
     document: { getElementById: el },
-    navigator: cfg.sinPush ? {} : { serviceWorker: { ready: Promise.resolve(reg) } },
+    navigator: cfg.sinPush ? {} : { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X)', serviceWorker: { ready: Promise.resolve(reg) } },
     window: cfg.sinPush ? {} : { PushManager: function () {}, Notification: Notif },
     Notification: Notif,
     localStorage: {

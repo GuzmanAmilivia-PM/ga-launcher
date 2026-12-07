@@ -365,6 +365,33 @@ function mostrarDetalleEntero(tr, td) {
     window.scrollBy({ top: dy, left: 0, behavior: quieto ? 'auto' : 'smooth' });
   } catch (e) {}
 }
+// Los montos del detalle, aparte del resto (7/12/2026): el ojito los repinta
+// con el detalle abierto, sin tocar la grafica ni el formulario de editar.
+function detalleResHtml(pos) {
+  var pm = Number(pos.precioCompra), pa = Number(pos.precioActual);
+  if (!(isFinite(pm) && pm > 0 && isFinite(pa) && pa > 0)) return '';
+  var gan = gananciaUsd(pos);
+  var res = (pa / pm - 1) * 100;
+  return '<span class="detlbl">Result</span><b class="' + (res >= 0 ? 'up' : 'down') + '">' +
+    (gan !== null ? esc(fmtSigno(gan)) + ' <span class="detsec">' + pctDetalle(res, 1) + '</span>' : pctDetalle(res, 1)) + '</b>';
+}
+function detalleGridHtml(pos) {
+  var pm = Number(pos.precioCompra);
+  var tienePm = isFinite(pm) && pm > 0;
+  var base = (pos.base !== undefined && pos.base !== null) ? Number(pos.base) : (tienePm && Number(pos.qty) ? pm * Number(pos.qty) : null);
+  return '<span><span class="detlbl">Quantity</span><b>' + esc(fmtCant(pos.qty)) + '</b></span>' +
+    '<span><span class="detlbl">Average price</span><b>' + (tienePm ? esc(fmtNum(pm)) : '&mdash;') + '</b></span>' +
+    '<span><span class="detlbl">Cost basis</span><b>' + (base ? fmt(base) : '&mdash;') + '</b></span>';
+}
+// El detalle quedaba como estaba al tocar el ojito: con los montos a la vista
+// al ocultar, o en **** al mostrar. Lo llama el ojito (arranque.js).
+function repintarDetalle() {
+  var d = detalleAbierto;
+  if (!d || !d.pos || !d.det.parentNode) return;
+  var res = d.det.querySelector('.detres'), grid = d.det.querySelector('.detgrid');
+  if (res) res.innerHTML = detalleResHtml(d.pos);
+  if (grid) grid.innerHTML = detalleGridHtml(d.pos);
+}
 function toggleDetalle(tr, pos) {
   var mismo = detalleAbierto && detalleAbierto.tr === tr;
   if (detalleAbierto && detalleAbierto.det.parentNode) detalleAbierto.det.parentNode.removeChild(detalleAbierto.det);
@@ -374,10 +401,6 @@ function toggleDetalle(tr, pos) {
   det.className = 'detrow';
   var td = document.createElement('td');
   td.colSpan = tr.children.length;
-  var pm = Number(pos.precioCompra);
-  var tienePm = isFinite(pm) && pm > 0;
-  var base = (pos.base !== undefined && pos.base !== null) ? Number(pos.base) : (tienePm && Number(pos.qty) ? pm * Number(pos.qty) : null);
-  var pa = Number(pos.precioActual);
   var symU = String(pos.symbol || '').toUpperCase();
   // Editable = posicion de PRECIO MANUAL dentro de la pagina de SU cuenta
   // (V16, 29/08/2026): sin proveedor vivo (gfTicker vacio), sin cotizacion
@@ -402,18 +425,10 @@ function toggleDetalle(tr, pos) {
   // datos: solo cambio el orden y el tamano. Sin precio medio no hay titular
   // (no se pinta uno vacio) y la grafica queda primera.
   var html = '';
-  var gan = gananciaUsd(pos);
-  if (tienePm && isFinite(pa) && pa > 0) {
-    var res = (pa / pm - 1) * 100;
-    html += '<div class="detres"><span class="detlbl">Result</span><b class="' + (res >= 0 ? 'up' : 'down') + '">' +
-      (gan !== null ? esc(fmtSigno(gan)) + ' <span class="detsec">' + pctDetalle(res, 1) + '</span>' : pctDetalle(res, 1)) + '</b></div>';
-  }
+  var resHtml = detalleResHtml(pos);
+  if (resHtml) html += '<div class="detres">' + resHtml + '</div>';
   html += '<div class="tvwrap"></div>';
-  html += '<div class="detgrid">' +
-    '<span><span class="detlbl">Quantity</span><b>' + esc(fmtCant(pos.qty)) + '</b></span>' +
-    '<span><span class="detlbl">Average price</span><b>' + (tienePm ? esc(fmtNum(pm)) : '&mdash;') + '</b></span>' +
-    '<span><span class="detlbl">Cost basis</span><b>' + (base ? fmt(base) : '&mdash;') + '</b></span>' +
-    '</div>';
+  html += '<div class="detgrid">' + detalleGridHtml(pos) + '</div>';
   if (editable) {
     html += '<div class="detedit">' +
       '<button type="button" class="detedit-abrir">' + (soloCompra ? 'Set buy price' : 'Edit prices') + '</button>' +
@@ -434,7 +449,7 @@ function toggleDetalle(tr, pos) {
   } else {
     td.querySelector('.tvwrap').style.display = 'none';
   }
-  detalleAbierto = { tr: tr, det: det };
+  detalleAbierto = { tr: tr, det: det, pos: pos };
   cargarFundamentales(symU, td.querySelector('.detfund'));
   // Solo al ABRIR (cerrar sale arriba, por `mismo`). Despues de los
   // indicadores: si vienen de lo guardado ya estan pintados, pero van debajo
@@ -538,6 +553,11 @@ function fundGuardar(symbol, r) {
 }
 function cargarFundamentales(symbol, caja) {
   if (!symbol || !caja) return;
+  // De quien es la caja AHORA (7/12/2026). La ficha de la Watchlist de
+  // escritorio usa siempre la misma: sin esto, la respuesta tardia de un simbolo
+  // que ya no esta elegido pintaba sus indicadores bajo el nombre de otro. Va
+  // antes de los retornos por cache: elegir uno guardado tambien la reclama.
+  caja._fundDe = symbol;
   if (fundCache[symbol]) { pintarFundamentales(fundCache[symbol], caja); return; }
   var guardado = fundGuardadoDe(symbol);
   if (guardado) pintarFundamentales(guardado, caja);
@@ -556,12 +576,12 @@ function cargarFundamentales(symbol, caja) {
     }
     // El detalle pudo cerrarse mientras el pedido viajaba: sin este chequeo
     // se escribiria sobre un nodo que ya no esta en la pagina.
-    if (caja.parentNode) pintarFundamentales(r, caja);
+    if (caja.parentNode && caja._fundDe === symbol) pintarFundamentales(r, caja);
   }).withFailureHandler(function (err) {
     // Sin red, lo guardado que ya se pinto se queda; el error solo se dice
     // cuando no habia nada que mostrar.
     if (guardado) return;
-    if (caja.parentNode) caja.innerHTML = '<p class="detfund-cargando">' + esc(msgErr(err, 'The indicators')) + '</p>';
+    if (caja.parentNode && caja._fundDe === symbol) caja.innerHTML = '<p class="detfund-cargando">' + esc(msgErr(err, 'The indicators')) + '</p>';
   }).getFundamentales({ symbol: symbol });
 }
 
@@ -1105,11 +1125,16 @@ var cortes = cortesDeGrupo(lista, visibles);
 lista.forEach(function (h, idx) {
 var tr = enLugar ? holdFilas[idx].tr : document.createElement('tr');
 tr.className = claseFila(h, visibles, cortes[idx]);
-tr.innerHTML = filaHoldingHtml(h);
-engancharLogos(tr);
+// La fila que no cambio no se toca (7/12/2026): cada sondeo reescribia las
+// ocho, con su <img>, para dejar lo mismo. Se compara contra el HTML GENERADO
+// la vez anterior y no contra el del DOM: engancharLogos lo muta (un logo roto
+// pasa a iniciales). El clic si se renueva siempre: lleva los datos nuevos.
+var filaHtml = filaHoldingHtml(h);
+if (!enLugar || holdFilas[idx].html !== filaHtml) { tr.innerHTML = filaHtml; engancharLogos(tr); }
 tr.onclick = function () { toggleDetalle(tr, h); };
-if (typeof hacerTocable === 'function') hacerTocable(tr);
-if (!enLugar) { el.appendChild(tr); holdFilas.push({ symbol: h.symbol, tr: tr }); }
+if (typeof hacerTocable === 'function' && !enLugar) hacerTocable(tr);
+if (enLugar) holdFilas[idx].html = filaHtml;
+else { el.appendChild(tr); holdFilas.push({ symbol: h.symbol, tr: tr, html: filaHtml }); }
 });
 if (btn) {
 // El botón dice "See more", sin número. Antes decía `Ver todas (N)`, y las dos
@@ -1157,6 +1182,16 @@ function setHomeModo(m) {
   try { localStorage.setItem(HOME_MODO_KEY, m === 'posiciones' ? 'posiciones' : 'indices'); } catch (e) {}
   pintarHomeModo();
   if (homeModo() === 'indices') cargarIndices();
+  else if (holdEnEspera && typeof renderHoldings === 'function') { holdEnEspera = false; renderHoldings(lastHoldings); }
+}
+// Con Indices elegida, la tabla de Positions esta escondida: render() no la
+// arma, deja los datos anotados y se pinta al cambiar de pestana (7/12/2026).
+var holdEnEspera = false;
+function dejarHoldingsEnEspera(list) {
+  if (homeModo() === 'posiciones') return false;
+  lastHoldings = list || [];
+  holdEnEspera = true;
+  return true;
 }
 function filaIndiceHtml(x) {
   var sym = String(x.symbol || '');
@@ -1192,10 +1227,12 @@ function renderIndices(res) {
   el.innerHTML = lista.map(function (x) { return '<tr class="asset-row idx-row">' + filaIndiceHtml(x) + '</tr>'; }).join('');
   if (nota) nota.textContent = indicesNota(res.cuando);
 }
-// Se piden solo con la pestana Indices a la vista, con clave, y a lo sumo una
+// Se piden solo con el Inicio y la pestana Indices a la vista (al volver al
+// Inicio los pide setView, si ya paso el minuto), con clave, y a lo sumo una
 // vez por minuto (render() llama aca en cada pasada).
 function cargarIndices(forzar) {
   if (homeModo() !== 'indices') return;
+  if (typeof currentView !== 'undefined' && currentView !== 'inicio') return;
   if (typeof getApiToken === 'function' && !getApiToken()) return;
   var ahora = Date.now();
   if (indicesPidiendo || (!forzar && ahora - indicesPedidoEn < INDICES_REFRESCO_MS)) return;

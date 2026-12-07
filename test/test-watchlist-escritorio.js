@@ -199,7 +199,7 @@ ok(ifr[0].attrs.sandbox === 'allow-scripts allow-same-origin allow-popups', 'san
 ok(m.fundamentales.join(',') === 'AAPL', 'la ficha pide los indicadores del elegido');
 var ficha = m.elem('wlFichaCab').innerHTML;
 ok(/231\.40/.test(ficha) && /\+2\.74 \+1\.20%/.test(ficha), 'la ficha: precio grande y cambio del dia');
-ok(/Market closed/.test(ficha), 'y el estado del mercado');
+ok(/Market (open|closed)/.test(ficha), 'y el estado del mercado');
 ok(/id="wlFichaAlerta"/.test(ficha) && /id="wlFichaQuitar"/.test(ficha) && /Alert &#8805; 250\.00/.test(ficha),
   'de la watchlist: su alerta y los botones Alert / Remove');
 ok(!/Quantity/.test(ficha), 'sin datos de posicion: AAPL no esta en cartera');

@@ -150,7 +150,7 @@ ok((crudo.match(/id="idxList"/g) || []).length === 1 && (crudo.match(/id="holdin
 ok(crudo.indexOf('id="homePos"') < crudo.indexOf('id="holdingsList"') && crudo.indexOf('id="holdMoreBtn"') > crudo.indexOf('id="homePos"'), 'la tabla de posiciones y su boton viven dentro de su pestaña');
 ok(!/id="idxTitulo"[^>]*\son\w+=/.test(crudo), 'sin handler en linea (CSP)');
 var sin = css.replace(/\/\*[\s\S]*?\*\//g, '');
-ok(/\.hm-tab\s*\{[^}]*opacity:\s*\.45/.test(sin) && /\.hm-tab\.hm-activa\s*\{[^}]*opacity:\s*1/.test(sin), 'la pestaña no elegida va atenuada');
+ok(/\.hm-tab\s*\{[^}]*opacity:\s*\.7[^\d]/.test(sin) && /\.hm-tab\.hm-activa\s*\{[^}]*opacity:\s*1/.test(sin), 'la pestaña no elegida va atenuada');
 ok(/\.hm-tab:not\(\.hm-activa\) \.chev\s*\{\s*display:\s*none/.test(sin), 'la flecha de "ver todas" solo con Positions elegida');
 ok(/if \(typeof homeModo === 'function' && homeModo\(\) !== 'posiciones'\) \{ setHomeModo\('posiciones'\); return; \}\s*setView\('posiciones'\);/.test(html),
   'el titulo Positions: primero trae las posiciones; ya elegidas, abre la pantalla completa');

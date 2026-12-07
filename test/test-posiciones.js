@@ -616,7 +616,7 @@ ok(filaCon.indexOf('class="holdlogo"') !== -1, 'la imagen queda marcada para eng
 var graficosLogo = fs.readFileSync(path.join(ruta.RUTA, 'js', 'tablero.js'), 'utf8');
 ok(/function engancharLogos[\s\S]{0,400}onerror = function/.test(graficosLogo),
   'y hay un enganche por JS que cae a las iniciales');
-ok(/tr\.innerHTML = filaHoldingHtml\(h\);\s*\n\s*engancharLogos\(tr\);/.test(graficosLogo),
+ok(/filaHtml = filaHoldingHtml\(h\);[\s\S]{0,120}tr\.innerHTML = filaHtml; engancharLogos\(tr\);/.test(graficosLogo),
   'que se llama despues de pintar cada fila');
 ok(filaCon.indexOf('holdinit') !== -1 && filaCon.indexOf('display:none') !== -1,
   'las iniciales de respaldo viajan en la fila, ocultas de entrada');

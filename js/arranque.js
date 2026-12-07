@@ -7,6 +7,9 @@ pintarOjo();
 if (lastData) render(lastData);
 if (lastAcc && lastAccData) renderAccount(lastAcc, lastAccData);
 if (lastOps) renderOperaciones(lastOps);
+// La ficha desplegada de una posicion: los sondeos no la tocan (para no
+// cerrarla), asi que sus montos quedaban a la vista con el ojo cerrado.
+if (typeof repintarDetalle === 'function') repintarDetalle();
 // Los paneles lentos tambien obedecen al ojito (auditoria 19/08/2026): sin
 // esto, si los extras no viajaron en el ultimo payload, Dividendos, Aportes
 // y Analisis seguian mostrando los montos con el ojo cerrado. Se repinta
@@ -56,6 +59,9 @@ var cargaSeq = 0, cargaAceptada = 0;
 var REINTENTOS_MS = [3000, 5000, 8000];
 var reintentosSeguidos = 0, reintentoTimer = null;
 
+// Lo ultimo pintado en Banking y en los formularios (7/12/2026): render() no
+// los rehace si no cambio nada. Tambien antes del primer pintado.
+var cashFirma = null, cashFormFirma = null, symbolsFirma = null;
 var ultimaHuella = '';
 // Pintado instantáneo: al abrir se muestran los últimos datos vistos
 // (guardados en este dispositivo) y el refresco real corre por atrás.
@@ -119,25 +125,37 @@ document.getElementById('liquidezPct').textContent = (data.liquidezPct ? (data.l
 // escondida y aparece cuando el dato llega.
 if (typeof pedirNoticias === 'function') setTimeout(pedirNoticias, 1200);
 document.getElementById('cashTotal').textContent = fmt(data.liquidez);
-var cashListEl = document.getElementById('cashList');
-cashListEl.innerHTML = '';
 // La fecha del corte de BTG viene en el payload (29/10/2026, B3): se anota
 // ANTES de pintar, asi el "last snapshot" sale sin pedir `btg` aparte.
 if (data.btgCorte) btgAnotarCorte(data.btgCorte);
 // Cada cuenta abre su pagina (23/09/2026, auditoria general): Itau y BTG solo
 // se alcanzaban desde la torta de Portfolio, y Banking —donde uno las busca—
 // las listaba sin llevar a ningun lado. Volver regresa a Banking.
-data.cuentas.forEach(function (c) {
+// La firma es el HTML de cada fila: el monto pasa por fmt(), asi que el ojito
+// entra en ella, igual que la fecha del corte de BTG.
+var filasCash = data.cuentas.map(function (c) {
 var acc = accountByName(c.nombre);
-var row = document.createElement('div');
-row.className = 'row' + (acc ? ' clickable' : '');
 // BTG con la fecha de su corte (9/10/2026, bancos.js): su saldo es el de fin de mes.
 var asOf = (acc && acc.key === 'BTG' && typeof btgAsOfHtml === 'function') ? btgAsOfHtml() : '';
-row.innerHTML = '<span>' + esc(nombrePlataforma(c.nombre)) + asOf + '</span><span>' + fmt(c.liquido) + (acc ? '<span class="chev">&rsaquo;</span>' : '') + '</span>';
+return { acc: acc, html: '<span>' + esc(nombrePlataforma(c.nombre)) + asOf + '</span><span>' + fmt(c.liquido) + (acc ? '<span class="chev">&rsaquo;</span>' : '') + '</span>' };
+});
+var firmaCash = JSON.stringify(filasCash.map(function (f) { return f.html; }));
+if (firmaCash !== cashFirma) {
+var cashListEl = document.getElementById('cashList');
+cashListEl.innerHTML = '';
+filasCash.forEach(function (f) {
+var acc = f.acc;
+var row = document.createElement('div');
+row.className = 'row' + (acc ? ' clickable' : '');
+row.innerHTML = f.html;
 if (acc) { row.onclick = function () { showAccount(acc, 'cash'); }; if (typeof hacerTocable === 'function') hacerTocable(row); }
 cashListEl.appendChild(row);
 });
-buildCashForm(data.cuentas);
+cashFirma = firmaCash;
+}
+// El selector de cuentas depende solo de los nombres.
+var firmaForm = JSON.stringify(data.cuentas.map(function (c) { return c.nombre; }));
+if (firmaForm !== cashFormFirma) { buildCashForm(data.cuentas); cashFormFirma = firmaForm; }
 // Avisos de la sincronizacion automatica de las 8:00: como corre sola y se
 // traga los errores, sin esto un broker podia quedar dias sin sincronizar
 // y los datos se veian normales.
@@ -179,7 +197,7 @@ var cb = document.getElementById('evoMini');
 if (cb) cb.innerHTML = '<span class="evomini-vacio">Could not draw the chart.</span>';
 }
 aplicarSparks(data);
-renderHoldings(data.topHoldings);
+if (typeof dejarHoldingsEnEspera !== 'function' || !dejarHoldingsEnEspera(data.topHoldings)) renderHoldings(data.topHoldings);
 if (typeof cargarIndices === 'function') cargarIndices();
 // R1: si el payload trajo los agregados de los paneles ya calculados, se
 // aplican aca (despues de fullSerie/serieGrupo: la comparacion los usa).
@@ -192,14 +210,13 @@ if (data.extras) aplicarExtras(data.extras);
 // muchas aperturas. getAportes sale del cache de 6 h del Worker o de su copia
 // en la base, no le pide nada a los brokers. Despues de pintar, como las
 // noticias: no compite con el arranque.
-if (typeof apoCargado !== 'undefined' && !apoCargado && typeof cargarAportes === 'function' && getApiToken()) {
-  setTimeout(function () { if (!apoCargado) cargarAportes(); }, 1500);
-}
+pedirAportesSiFalta();
 // Se abrio tocando la notificacion del corte de BTG (./#btg, 30/09/2026):
 // despues del pintado, para que el Inicio no le pase por encima.
 if (typeof btgAbrirSiLoPidio === 'function' && getApiToken()) btgAbrirSiLoPidio();
 if (typeof ajustarAlturaDeck === 'function') ajustarAlturaDeck();
-actualizarSymbols();
+var firmaSym = JSON.stringify((data.posiciones || []).map(function (p) { return p.symbol; }));
+if (firmaSym !== symbolsFirma) { actualizarSymbols(); symbolsFirma = firmaSym; }
 if (document.getElementById('view-portafolio').style.display !== 'none') renderPortafolio();
 // La lista completa de Posiciones se repinta igual que Portafolio: solo si
 // está a la vista (el poll de 60 s trae precios nuevos y la tabla los muestra).
@@ -223,6 +240,14 @@ bnbAutoSync();
     avisoInicio('&#9888; The screen could not be rendered. Close and reopen the app; if it keeps happening, send a screenshot of Diagnostics.');
     try { console.error('render:', e); } catch (e2) {}
   } }
+  // Los aportes: si todavia no llegaron, o si lo que hay quedo viejo porque se
+  // registro algo (invalidarAportes, paneles.js). cargarAportes no pide si la
+  // copia local tiene menos de media hora.
+  function pedirAportesSiFalta() {
+    function falta() { return (typeof apoCargado !== 'undefined' && !apoCargado) || (typeof aportesViejos !== 'undefined' && aportesViejos); }
+    if (!falta() || typeof cargarAportes !== 'function' || !getApiToken()) return;
+    setTimeout(function () { if (falta()) cargarAportes(); }, 1500);
+  }
   // El poll de 60 s pide el payload SIN la serie histórica ({lite:true}): la
   // serie es un punto por día desde el inicio y era ~80% de lo que viajaba,
   // para un gráfico que no cambia en un minuto. La carga completa corre al
@@ -273,7 +298,7 @@ bnbAutoSync();
     reintentoTimer = setTimeout(function () {
       if (mio !== cargaSeq) return;
       if (document.visibilityState !== 'visible') { finActualizando(); return; }
-      loadData();
+      loadData(true);
     }, espera);
   }
   // El orden de las respuestas (24/09/2026, auditoria A14): loadData tiene una
@@ -283,9 +308,18 @@ bnbAutoSync();
   // vieja que la ultima aceptada se descarta, y la marca "updating" la apaga
   // solo el pedido mas nuevo. (cargaSeq y cargaAceptada se declaran arriba,
   // antes del primer loadData.)
-  function loadData(){
+  // 'auto' = lo pidio la app sola (el sondeo, el reintento, volver a la app).
+  // Sin el, viene de algo que hizo Guzman —un deposito, una operacion, el Sync,
+  // editar una plataforma— y lo que no viaja en este pedido se da por viejo:
+  // los aportes y el estado de los brokers (7/12/2026). El primero de la
+  // apertura tampoco cuenta: todavia no hizo nada.
+  function loadData(auto){
     var tok = getApiToken();
     if (!tok || tok === claveRechazada) return;   // ver claveRechazada (nucleo.js)
+    if (auto !== true && cargaSeq > 0) {
+      if (typeof invalidarAportes === 'function') invalidarAportes();
+      if (typeof vencerEstadoBrokers === 'function') vencerEstadoBrokers();
+    }
     var mio = ++cargaSeq;
     var completa = !fullSerie || !fullSerie.length || (Date.now() - ultimaCargaCompleta > CARGA_COMPLETA_MS);
     datosActualizando = true;
@@ -371,7 +405,11 @@ bnbAutoSync();
       // CON serie (carga completa) repinta siempre: la serie no entra en la
       // huella y puede haber sumado el punto del día.
       var h = huellaDatos(data);
-      if (h === ultimaHuella && !vinoSerie) return;
+      if (h === ultimaHuella && !vinoSerie) {
+        // Un Sync sin cambios no repinta, pero los aportes se piden igual.
+        if (typeof aportesViejos !== 'undefined' && aportesViejos) pedirAportesSiFalta();
+        return;
+      }
       ultimaHuella = h;
       data._completaMs = ultimaCargaCompleta;   // ver pintarCache
       cacheGuardar('ga_cache_data', data);
@@ -398,9 +436,9 @@ setInterval(function () {
   var intervalo = mercadoAbierto(Date.now()) ? POLL_ABIERTO_MS : POLL_CERRADO_MS;
   if (Date.now() - ultimoPoll < intervalo - 500) return;
   ultimoPoll = Date.now();
-  loadData();
+  loadData(true);
 }, 60000);
-document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible'){ ultimoPoll = Date.now(); loadData();
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible'){ ultimoPoll = Date.now(); loadData(true);
   // Volver a la app es "abrirla" en iOS, que la mantiene viva dias. Si al
   // volver se re-bloqueo, la revision la hace el desbloqueo.
   if (typeof revisarPush === 'function' && !appBloqueada) revisarPush(); } });

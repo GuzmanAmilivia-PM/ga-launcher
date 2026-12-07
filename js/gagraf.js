@@ -33,14 +33,67 @@
     this.config = config || {};
     this._onClick = null;
     this._onResize = null;
+    this._cuadro = null;     // el requestAnimationFrame pendiente, si hay
+    this._vigia = null;      // el IntersectionObserver que espera a que vuelva a verse
+    this._muerto = false;
     this._dibujar();
     var self = this;
     // Redibujar al rotar el telefono o cambiar el tamano de la ventana.
-    this._onResize = function () { self._dibujar(); };
+    // Con freno (7/12/2026, auditoria): arrastrar el borde de la ventana manda
+    // decenas de 'resize' por segundo y cada grafico vivo se redibujaba entero
+    // en cada uno, tambien los de las vistas que no se estan mirando. Ahora es
+    // UN dibujo por cuadro y por grafico, y el que no se ve no se dibuja.
+    this._onResize = function () {
+      if (self._muerto || self._cuadro !== null) return;
+      var raf = (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') ? window.requestAnimationFrame : null;
+      if (!raf) { self._alCambiarTamano(); return; }
+      self._cuadro = raf.call(window, function () { self._cuadro = null; self._alCambiarTamano(); });
+    };
     try { window.addEventListener('resize', this._onResize); } catch (e) {}
   }
 
+  // ¿El canvas esta en una vista escondida? display:none en el o en un
+  // ancestro deja offsetParent en null y la caja en 0. Un canvas sin esas
+  // propiedades (los arneses) cuenta como visible.
+  function estaOculto(canvas) {
+    if (!canvas) return true;
+    if (canvas.offsetParent === null) return true;
+    var el = canvas.parentNode && canvas.parentNode.getBoundingClientRect ? canvas.parentNode : canvas;
+    return !!el.getBoundingClientRect && !(el.getBoundingClientRect().width > 0);
+  }
+
+  // Nadie redibuja un grafico al mostrar su vista (se dibujan cuando llegan
+  // los datos), asi que el que se salteo un cambio de tamano por estar
+  // escondido queda anotado y se dibuja solo, una vez, cuando vuelve a verse.
+  // Sin IntersectionObserver se dibuja como antes: mejor de mas que viejo.
+  Chart.prototype._alCambiarTamano = function () {
+    if (this._muerto) return;
+    if (!estaOculto(this.canvas)) { this._dibujar(); return; }
+    if (this._vigia) return;
+    var IO = (typeof window !== 'undefined') ? window.IntersectionObserver : null;
+    if (typeof IO !== 'function') { this._dibujar(); return; }
+    var self = this;
+    try {
+      this._vigia = new IO(function (entradas) {
+        var seVe = false;
+        for (var i = 0; i < entradas.length; i++) if (entradas[i].isIntersecting) seVe = true;
+        if (!seVe || self._muerto) return;
+        self._soltarVigia();
+        self._dibujar();
+      });
+      this._vigia.observe(this.canvas);
+    } catch (e) { this._vigia = null; this._dibujar(); }
+  };
+  Chart.prototype._soltarVigia = function () {
+    try { if (this._vigia) this._vigia.disconnect(); } catch (e) {}
+    this._vigia = null;
+  };
+
   Chart.prototype.destroy = function () {
+    this._muerto = true;
+    try { if (this._cuadro !== null && window.cancelAnimationFrame) window.cancelAnimationFrame(this._cuadro); } catch (e) {}
+    this._cuadro = null;
+    this._soltarVigia();
     try { if (this._onResize) window.removeEventListener('resize', this._onResize); } catch (e) {}
     try { if (this._onClick) this.canvas.removeEventListener('click', this._onClick); } catch (e) {}
     try {

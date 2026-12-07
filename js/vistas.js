@@ -280,6 +280,22 @@ var NAVTABS = document.querySelectorAll('.navtab');
 var currentView = 'inicio';
 var CONFIG_REFRESCO_MS = 5 * 60 * 1000;
 var configUltimaCarga = 0;
+// El estado de IBKR y de Schwab, a lo sumo una vez por minuto al ENTRAR
+// (7/12/2026): el de Schwab es una llamada a SnapTrade. Solo si ya se ve
+// "Connected to": sin conectar, con error o cargando se pregunta siempre (el
+// portal de Schwab se autoriza en otra pestana y dice "reopen this screen").
+// Guardar y sincronizar llaman a cargarEstado* directo, y toda accion que
+// termina en loadData() vence la ventana (arranque.js).
+var BROKER_ESTADO_MS = 60000;
+var brokerEstadoEn = {};
+function vencerEstadoBrokers() { brokerEstadoEn = {}; }
+function brokerPideEstado(v) {
+var t = document.getElementById(v + 'EstadoTxt');
+var edad = Date.now() - (brokerEstadoEn[v] || 0);
+if (t && /Connected to/.test(t.innerHTML) && edad >= 0 && edad < BROKER_ESTADO_MS) return false;
+brokerEstadoEn[v] = Date.now();
+return true;
+}
 function setView(name) {
 var vistaAnterior = currentView;
 // Cuanto habias bajado, ANTES de que el scrollTo(0, 0) de abajo lo borre: es
@@ -327,9 +343,10 @@ cargarPlataformas(); cargarEstadoIA(); cargarEstadoFinnhub(); cargarBackups();
 }
 }
 if (name === 'watchlist') cargarWatchlist(false);
-if (name === 'ibkr') cargarEstadoIBKR();
+if (name === 'inicio' && typeof cargarIndices === 'function') cargarIndices();
+if (name === 'ibkr' && brokerPideEstado('ibkr')) cargarEstadoIBKR();
 if (name === 'bnb') prepararBNB();
-if (name === 'cs') cargarEstadoCS();
+if (name === 'cs' && brokerPideEstado('cs')) cargarEstadoCS();
 if (name === 'rendanual') cargarRendAnual(false);
 if (name === 'exposicion') cargarExposicion(false);
 if (name === 'libro') cargarLibro(null, false);
@@ -819,15 +836,41 @@ function valorPelado(v) {
   var s = fmt(v);
   return s.indexOf('USD ') === 0 ? s.slice(4) : s;
 }
+// Las filas pintadas ({clave, tr, html}): con los mismos simbolos en el mismo
+// orden se reescriben solo las que cambiaron (7/12/2026). El HTML es el
+// GENERADO, no el del DOM, que engancharLogos muta.
+var posFilas = [];
+function filaPosicionHtml(h) {
+  return '<td>' + celdaInstrumentoHtml(h) + '</td>' +
+    '<td class="col-pc">' + (Number(h.precioCompra) > 0 ? esc(fmtNum(h.precioCompra)) : '&mdash;') + '</td>' +
+    '<td class="col-precio">' + daychgHtml(h) + esc(fmtNum(h.precioActual)) + '</td>' +
+    '<td class="col-valor">' + gananciaHtml(h) + valorPelado(h.valor) + '</td>';
+}
 function renderPosiciones() {
   var body = document.getElementById('posBody');
   if (!body) return;
   var lista = ((lastData && lastData.posiciones) || []).filter(function (p) { return tipoDe(p) !== 'cash'; });
-  body.innerHTML = '';
-  if (!lista.length) { body.innerHTML = '<tr><td colspan="4" class="newsempty">No positions.</td></tr>'; return; }
+  if (!lista.length) { posFilas = []; body.innerHTML = '<tr><td colspan="4" class="newsempty">No positions.</td></tr>'; return; }
   // Mismo orden que la tarjeta del Inicio: secciones ETFs → Acciones → Cripto,
   // y adentro de cada una por valor descendente (así ya viene del Worker).
   lista = ordenarPorTipo(lista);
+  // Con un detalle abierto adentro se rehace todo, como siempre: volver a
+  // entrar a la pantalla lo cierra (el sondeo, en cambio, ni llega aca).
+  var hayDetalle = (typeof detalleAbierto !== 'undefined') && detalleAbierto && detalleAbierto.det &&
+    detalleAbierto.det.parentNode === body;
+  var enLugar = !hayDetalle && posFilas.length === lista.length && posFilas.every(function (f, i) {
+    return f.clave === tipoDe(lista[i]) + '|' + lista[i].symbol && f.tr.parentNode === body;
+  });
+  if (enLugar) {
+    lista.forEach(function (h, i) {
+      var f = posFilas[i], nuevo = filaPosicionHtml(h);
+      if (f.html !== nuevo) { f.tr.innerHTML = nuevo; engancharLogos(f.tr); f.html = nuevo; }
+      f.tr.onclick = function () { toggleDetalle(f.tr, h); };
+    });
+    return;
+  }
+  body.innerHTML = '';
+  posFilas = [];
   var tipoPrev = null;
   lista.forEach(function (h) {
     var t = tipoDe(h);
@@ -839,15 +882,14 @@ function renderPosiciones() {
       tipoPrev = t;
     }
     var tr = document.createElement('tr');
-    tr.innerHTML = '<td>' + celdaInstrumentoHtml(h) + '</td>' +
-      '<td class="col-pc">' + (Number(h.precioCompra) > 0 ? esc(fmtNum(h.precioCompra)) : '&mdash;') + '</td>' +
-      '<td class="col-precio">' + daychgHtml(h) + esc(fmtNum(h.precioActual)) + '</td>' +
-      '<td class="col-valor">' + gananciaHtml(h) + valorPelado(h.valor) + '</td>';
+    var filaHtml = filaPosicionHtml(h);
+    tr.innerHTML = filaHtml;
     tr.className = 'asset-row';
     engancharLogos(tr);
     tr.onclick = function () { toggleDetalle(tr, h); };
     if (typeof hacerTocable === 'function') hacerTocable(tr);
     body.appendChild(tr);
+    posFilas.push({ clave: t + '|' + h.symbol, tr: tr, html: filaHtml });
   });
 }
 document.getElementById('posBack').onclick = function () { volver('inicio'); };

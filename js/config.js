@@ -143,14 +143,39 @@ pintarDiseno();
 if (lastData) render(lastData);
 if (lastAcc && lastAccData) renderAccount(lastAcc, lastAccData);
 }
-function setPaleta(p) { _setEleccion('data-paleta', 'ga_paleta', PALETAS, p); }
+// Elegir un acento A MANO borra la marca de "este azul lo puso Terminal" (ver
+// setFondo): desde ahi el acento es de Guzman y nadie mas lo toca.
+var PALETA_AUTO_KEY = 'ga_paleta_auto';
+function _paletaAuto(v) {
+try {
+if (v === undefined) return localStorage.getItem(PALETA_AUTO_KEY) === '1';
+if (v) localStorage.setItem(PALETA_AUTO_KEY, '1'); else localStorage.removeItem(PALETA_AUTO_KEY);
+} catch (e) {}
+return false;
+}
+function setPaleta(p) { _paletaAuto(false); _setEleccion('data-paleta', 'ga_paleta', PALETAS, p); }
 // Terminal (5/12/2026) es la app entera con la estetica de TradingView, pedido
 // de Guzman despues de ver la Watchlist de PC asi. Es una tonalidad mas, pero
 // con el dorado de fabrica no se parece a nada: si el acento sigue siendo el
 // dorado, al ELEGIRLA se pasa al azul (Ocean). Un acento que Guzman ya eligio
 // no se toca, y despues puede cambiarlo como siempre.
+// Y al SALIR de Terminal el dorado vuelve (7/12/2026, auditoria): el azul
+// quedaba guardado en ga_paleta y la marca no volvia nunca sola. El cambio
+// automatico solo ocurre desde el dorado de fabrica, asi que "lo que habia
+// antes" es siempre el dorado y alcanza con recordar que el azul lo puso
+// Terminal (ga_paleta_auto, una preferencia mas, no un cache con datos). Se
+// deshace solo si el acento sigue siendo ese azul y Guzman no eligio ninguno a
+// mano mientras tanto (setPaleta borra la marca).
 function setFondo(f) {
-if (f === 'terminal' && fondoActual() !== 'terminal' && !paletaActual()) setPaleta('oceano');
+if (FONDOS.indexOf(f) === -1) f = '';
+var era = fondoActual();
+if (f === 'terminal' && era !== 'terminal' && !paletaActual()) {
+setPaleta('oceano');
+_paletaAuto(true);
+} else if (era === 'terminal' && f !== 'terminal') {
+if (_paletaAuto() && paletaActual() === 'oceano') setPaleta('');
+_paletaAuto(false);
+}
 _setEleccion('data-fondo', 'ga_fondo', FONDOS, f);
 }
 function _marcarDots(grupo, attr, actual) {

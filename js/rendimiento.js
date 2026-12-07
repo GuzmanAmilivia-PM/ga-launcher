@@ -350,10 +350,6 @@ function ranCorto(n) {
   if (/binance/i.test(n)) return 'BNB';
   return n;
 }
-function ranPp(pp) {
-  if (!ranTiene(pp)) return '';
-  return '<span class="rendpp ' + (pp >= 0 ? 'up' : 'down') + '">' + (pp >= 0 ? '+' : '−') + Math.abs(pp).toFixed(1) + ' pp</span>';
-}
 // Las barras (verticales desde el 21/11/2026, segundo pedido de Guzman: "el
 // año deberia estar en el eje X y el % en el eje Y, mucho mas minimalista").
 // Un par por año, del mas viejo al mas nuevo, las dos sobre la misma escala y

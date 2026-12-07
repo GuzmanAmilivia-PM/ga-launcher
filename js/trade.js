@@ -138,6 +138,14 @@ cerrarConfirm();
 mostrarResultado('Error: ' + esc(err.message), false);
 }).registrarOperacion(f);
 };
+// "Log one manually" vive al pie de una lista larga (7/12/2026, auditoria): al
+// abrirlo, el formulario quedaba detras de la barra de abajo y habia que
+// adivinar que se habia abierto. Al ABRIR se lleva arriba; al cerrar (a mano
+// o despues de registrar) no se mueve nada. Aca y no en el HTML: la politica
+// de contenido no deja correr codigo en linea.
+document.getElementById('tManual').addEventListener('toggle', function () {
+if (this.open && typeof this.scrollIntoView === 'function') this.scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
 // ---------- Operaciones (compras y ventas) ----------
 // La lista viaja entera desde el backend (brokers + lo cargado a mano) y los
 // filtros se aplican ACA: cambiar de rango o de tipo es instantaneo, sin pagar
@@ -178,6 +186,17 @@ return p.length === 3 ? (p[2] + '/' + p[1] + '/' + p[0]) : String(iso || '');
 // solo cambia que aca un null cuenta como 0 (son sumas de montos).
 function opsMonto(n) {
 return fmt(Number(n) || 0);
+}
+// El precio de una fila (7/12/2026, auditoria): salia crudo ("at 98450.5"),
+// el unico numero de la lista sin separador de miles. Pasa por fmtNum, el
+// formateador de precios de toda la app. Debajo de 1 queda como viene: fmtNum
+// redondea a dos decimales y una moneda de 0.0000123 se leeria "0" (ahi
+// tampoco hay miles que separar). Si el backend lo manda como texto, se
+// convierte antes: fmtNum deja pasar un texto sin tocarlo.
+function opsPrecio(p) {
+var n = Number(p);
+if (p === null || p === undefined || p === '' || !isFinite(n)) return fmtNum(p);
+return Math.abs(n) < 1 ? String(p) : fmtNum(n);
 }
 // Los tickers que hay para elegir salen de lo que esta cargado, no de una
 // lista fija: si nunca operaste algo, no tiene sentido ofrecerlo.
@@ -310,7 +329,7 @@ d.className = 'txrow';
 d.innerHTML = '<span><b class="' + (esCompra ? 'up' : 'down') + '">' + (esCompra ? 'BUY' : 'SELL') + '</b> ' + esc(o.qty) + ' &times; <b>' + esc(o.symbol) + '</b>' +
 '<span class="txmeta">' + esc(nombrePlataforma(o.cuenta)) + ' &middot; ' + esc(opsFechaTxt(o.fecha)) +
 (o.origen === 'manual' ? '<span class="opstag">manual</span>' : '') + '</span></span>' +
-'<span>' + esc(opsMonto(o.monto)) + '<span class="txmeta">at ' + esc(o.precio) + '</span></span>';
+'<span>' + esc(opsMonto(o.monto)) + '<span class="txmeta">at ' + esc(opsPrecio(o.precio)) + '</span></span>';
 body.appendChild(d);
 });
 }

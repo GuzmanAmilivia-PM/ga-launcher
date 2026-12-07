@@ -271,7 +271,7 @@ button.menu-banner:active { opacity: .8; }
    hacia arriba, sobre el margen de la tarjeta, y apenas hacia abajo (ahi
    esta el encabezado de la tabla, que no se toca). 44 de alto. */
 #posTitulo { position: relative; -webkit-tap-highlight-color: transparent; }
-#posTitulo::after { content: ''; position: absolute; left: 0; right: 0; top: -16px; bottom: -13px; }
+#posTitulo::after { content: ''; position: absolute; left: -9px; right: -9px; top: -16px; bottom: -13px; }
 .h2link .chev { color: var(--gold); font-weight: 800; margin-left: 2px; }
 .grid2 { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 16px; }
 @media (max-width: 760px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
@@ -428,6 +428,13 @@ button.backlink { background: none; border: 0; padding: 0; font-family: inherit;
 /* El salto fuera de rueda, al costado del % del dia (8/09/2026): mas chico y
    apagado, entre parentesis; el color lo lleva el % de la rueda. */
 .dayext { font-size: 10px; font-weight: 600; color: var(--muted); margin-left: 3px; white-space: nowrap; }
+/* En el Inicio baja a su propio renglon (7/12/2026, auditoria): al costado del
+   %, UNA fila con "(post +1.2%)" ensanchaba la columna del precio —que es
+   comun a toda la tabla— y a 393 px el nombre de TODAS las filas quedaba en
+   104 px. Apilado, el ancho de la columna lo vuelve a poner el precio y no
+   depende de cuantos digitos traiga el salto. Solo .holdhome: la pagina
+   Positions y el detalle de cuenta tienen otras columnas y no se tocan. */
+.holdhome .dayext { display: block; margin-left: 0; }
 .holdpct { color: var(--gold); font-weight: 700; font-size: 13px; }
 /* .holdtable delante a proposito: sin eso, la regla de <=560px (.holdtable td,
    que suma clase + elemento) le gana a .col-spark y el padding volvia a 5px
@@ -616,7 +623,7 @@ button.backlink { background: none; border: 0; padding: 0; font-family: inherit;
 .piewrap { display: flex; flex-direction: column; align-items: stretch; gap: 14px; margin-top: 10px; }
 .pieholder { width: 176px; height: 176px; position: relative; flex-shrink: 0; align-self: center; }
 .pielegend { min-width: 0; }
-.pierow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; font-size: 14.5px; }
+.pierow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; min-height: 44px; box-sizing: border-box; font-size: 14.5px; }
 .pierow.clickable { cursor: pointer; }
 .pierow.clickable:active { opacity: .7; }
 .dot { width: 11px; height: 11px; border-radius: 3px; display: inline-block; margin-right: 9px; flex-shrink: 0; }
@@ -746,7 +753,14 @@ html.light .wl-detalle { background: rgba(20,40,80,.035); }
    son sus dos pestanas. La que no esta elegida va atenuada; la flecha de
    Positions ("ver todas") solo aparece cuando Positions es la elegida. */
 .homemodo { display: flex; align-items: baseline; gap: 18px; }
-.hm-tab { opacity: .45; transition: opacity .15s ease; }
+/* Las dos pestanas, la misma area de toque (7/12/2026, auditoria): "Indices"
+   recibia el dedo en 52x16 y "Positions" en 84x45, porque la capa era solo de
+   #posTitulo. Ahora la capa es de .hm-tab: 16 px arriba y 13 abajo (15 + 29 =
+   44 de alto) y 9 a cada lado, la mitad del hueco de 18 entre las dos, asi se
+   tocan sin pisarse. Nada se mueve: es una capa, no relleno. La atenuada
+   sube de .45 a .7: con .45 el contraste era 1,88:1. */
+.hm-tab { position: relative; -webkit-tap-highlight-color: transparent; opacity: .7; transition: opacity .15s ease; }
+.hm-tab::after { content: ''; position: absolute; left: -9px; right: -9px; top: -16px; bottom: -13px; }
 .hm-tab.hm-activa { opacity: 1; }
 .hm-tab:not(.hm-activa) .chev { display: none; }
 .holdav.indice { font-size: 9.5px; letter-spacing: 0; }
@@ -764,10 +778,17 @@ html.light .velas-caja { --v-bg: #ffffff; --v-line: #e0e3eb; --v-text: #131722; 
 .velas-rango.sel { color: var(--v-text); background: var(--v-line); font-weight: 600; }
 .velas-modo { margin-left: auto; border: 1px solid var(--v-line); flex: 0 0 auto; }
 .wl-velas .velas-rango { padding: 6px 7px; }
+/* En el telefono, 44 px de alto para el dedo sin agrandar el boton (7/12/2026):
+   una capa de 4 px para arriba (lo que deja la barra) y 8 para abajo. El
+   z-index la pone encima del grafico. */
+.wl-velas .velas-rango, .wl-velas .velas-modo { position: relative; z-index: 4; }
+.wl-velas .velas-rango::after, .wl-velas .velas-modo::after { content: ''; position: absolute; left: 0; right: 0; top: -4px; bottom: -9px; }
 .velas-cuerpo { position: relative; flex: 1 1 auto; min-height: 0; }
 .velas-lienzo { position: absolute; inset: 0; }
-.velas-leyenda { position: absolute; left: 10px; top: 8px; right: 70px; z-index: 3; font-size: 12px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.velas-leyenda b { font-weight: 600; margin-right: 6px; }
+.velas-leyenda { position: absolute; left: 10px; top: 8px; right: 70px; z-index: 3; font-size: 12px; pointer-events: none; }
+.velas-leyenda b { font-weight: 600; }
+/* Lo que no entra en un renglon pasa al siguiente; nada se corta. */
+.velas-ohlc { display: flex; flex-wrap: wrap; gap: 0 8px; white-space: nowrap; }
 .velas-ohlc.up { color: #089981; font-weight: 400; } .velas-ohlc.down { color: #f23645; font-weight: 400; }
 .velas-estado { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; margin: 0; color: var(--v-muted); font-size: 13px; pointer-events: none; }
 /* El boton que esconde el menu lateral solo existe en pantalla ancha. */
@@ -1385,6 +1406,15 @@ a.galink { color: inherit; text-decoration: none; }
   #view-inicio > .grid2 > .card + .card,
   #view-inicio > #macroCard,
   #view-inicio > .asigcard { margin-left: calc(64% + 10px); }
+  /* La columna derecha mide 311 px a 1280 de ancho, y el nombre del indice o
+     el ticker se montaba 17-88 px sobre el mini-grafico (a 1440 queda al ras,
+     a 1920 sobra). Por debajo de 1500 el mini-grafico de ESA columna no se
+     dibuja: la celda entera sale de la tabla y el nombre recupera sus 84 px.
+     Anidado y no un @media aparte: en este archivo hay un solo bloque de
+     1100 y lo de escritorio vive adentro (7/12/2026, auditoria). */
+  @media (max-width: 1499px) {
+    #view-inicio > .grid2 > .card + .card .col-spark { display: none; }
+  }
   /* Adentro de la tarjeta alta: el total arriba a todo el ancho, y debajo
      Dividends a la izquierda con Contributions y Available a la derecha.
      La ultima fila es 1fr para que el alto de Dividends (que cruza dos) no
