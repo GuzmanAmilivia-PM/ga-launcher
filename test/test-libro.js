@@ -5,6 +5,7 @@
 // Numeros INVENTADOS (el repo es publico).
 var fs = require('fs');
 var path = require('path');
+require('./_ruta');
 
 var asserts = 0, fallos = 0;
 function ok(cond, msg) {
@@ -107,8 +108,8 @@ var bb = bloqueBrokers(h);
 ok(bb !== '' && bb.indexOf('<table') === -1, 'la lista de brokers no usa <table>');
 ok(bb.indexOf('<div class="libbrk"><span class="libbrkn">IBKR</span><b class="libbrkneto">US$ 27.50</b><span class="libbrkdet"><span>Dividends US$ 32.00</span> · <span>Withheld US$ -4.50</span></span></div>') !== -1, 'nombre, Net grande y debajo dividendos · retenido por broker');
 ok(bb.indexOf('<div class="libbrk libtotal"><span class="libbrkn">Total</span><b class="libbrkneto">US$ 77.50</b><span class="libbrkdet"><span>Dividends US$ 82.00</span>') !== -1, 'el total, con el mismo criterio');
-ok(h.indexOf('MSFT <em>IBKR</em><span class="libfecha">2026-04-10</span></td><td>US$ 800.00</td><td><b class="up">US$ 120.00</b></td>') !== -1, 'una venta con su fecha y su resultado');
-ok(h.indexOf('ETH <em>Binance · app</em><span class="libfecha">2026-07-01</span></td><td>US$ 300.00</td><td>—</td>') !== -1, 'la venta registrada en la app, sin resultado: guion');
+ok(h.indexOf('MSFT <em>IBKR</em><span class="libfecha">Apr 10, 2026</span></td><td>US$ 800.00</td><td><b class="up">US$ 120.00</b></td>') !== -1, 'una venta con su fecha y su resultado');
+ok(h.indexOf('ETH <em>Binance · app</em><span class="libfecha">Jul 1, 2026</span></td><td>US$ 300.00</td><td>—</td>') !== -1, 'la venta registrada en la app, sin resultado: guion');
 ok(/Dividends by holding \(2\)/.test(h) && h.indexOf('ASML <em>IBKR · EUR</em>') !== -1, 'el detalle por papel, con la moneda si no es USD');
 ok(/Sales without a realized result/.test(h), 'los avisos del Worker');
 ok(/A record, not a tax return/.test(h) && /kept IBKR since 2025-02-18/.test(h), 'dice que no es una declaracion y desde cuando guarda');

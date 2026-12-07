@@ -604,7 +604,7 @@ function pintarFundamentales(r, caja) {
   if (etf) {
     h += '<p class="detfund-tit">What to read here</p>' +
       '<p class="detfund-nota' + (viejo ? ' detfund-viejo' : '') + '"><b>' + esc(etf.manda) + '.</b> ' + esc(etf.porque) + '</p>' +
-      '<p class="detfund-asof">as of ' + esc(etf.asOf) + ', source ' + esc(etf.fuente) +
+      '<p class="detfund-asof">as of ' + esc(fechaDia(etf.asOf)) + ', source ' + esc(etf.fuente) +
       (viejo ? ' · <b>' + esc(etf.dias) + ' days old</b>' : '') + '</p>';
   }
   var ind = r.indicadores || [];
@@ -617,8 +617,8 @@ function pintarFundamentales(r, caja) {
   // un ETF. El numero no se corrige a mano: se dice de cuando es.
   var atrasado = !etf && r.atrasado === true && !!r.datosAl && !!(r.ultimoBalance && r.ultimoBalance.periodo);
   if (atrasado) {
-    h += '<p class="detfund-aviso"><b>Out of date.</b> These ratios use financial statements through ' + esc(r.datosAl) +
-      '. The quarter ended ' + esc(r.ultimoBalance.periodo) + ' has already been reported and the data provider has not loaded it yet.</p>';
+    h += '<p class="detfund-aviso"><b>Out of date.</b> These ratios use financial statements through ' + esc(fechaDia(r.datosAl)) +
+      '. The quarter ended ' + esc(fechaDia(r.ultimoBalance.periodo)) + ' has already been reported and the data provider has not loaded it yet.</p>';
   }
   if (ind.length) {
     h += '<div class="detfund-tabla' + ((viejo || atrasado) ? ' detfund-viejo' : '') + '">';
@@ -628,7 +628,7 @@ function pintarFundamentales(r, caja) {
     });
     h += '</div>';
     if (!etf && r.datosAl && !atrasado) {
-      h += '<p class="detfund-asof">financial statements through ' + esc(r.datosAl) + ', source Finnhub</p>';
+      h += '<p class="detfund-asof">financial statements through ' + esc(fechaDia(r.datosAl)) + ', source Finnhub</p>';
     }
   }
   var e = r.estimaciones || {};
@@ -643,10 +643,10 @@ function pintarFundamentales(r, caja) {
       var fw = e.forwardPEG ? 'forward PEG ' + esc(e.forwardPEG) : '';
       var fwFecha = '';
       if (e.forwardDesde && (e.forwardQuieto || e.forwardVencido)) {
-        fwFecha = 'unchanged since ' + (e.forwardDesdeExacto === false ? 'at least ' : '') + esc(e.forwardDesde);
+        fwFecha = 'unchanged since ' + (e.forwardDesdeExacto === false ? 'at least ' : '') + esc(fechaDia(e.forwardDesde));
         if (e.forwardVencido) {
           fwFecha = 'Out of date: ' + fwFecha + ', before the last earnings report' +
-            (e.ultimoReporte ? ' (' + esc(e.ultimoReporte) + ')' : '');
+            (e.ultimoReporte ? ' (' + esc(fechaDia(e.ultimoReporte)) + ')' : '');
         }
       }
       h += '<div class="detfund-fila"><span>Forward P/E</span><b' + (e.forwardVencido ? ' class="detfund-viejo"' : '') + '>' + esc(e.forwardPE) + '</b>' +
@@ -657,14 +657,14 @@ function pintarFundamentales(r, caja) {
       var det = [];
       if (pr.epsEstimado) det.push('EPS ' + pr.epsEstimado + ' expected');
       if (pr.ventasEstimadas) det.push('revenue ' + pr.ventasEstimadas);
-      h += '<div class="detfund-fila"><span>Next earnings</span><b>' + esc(pr.fecha) +
+      h += '<div class="detfund-fila"><span>Next earnings</span><b>' + esc(fechaDia(pr.fecha)) +
         (pr.cuando ? ' <em style="display:inline">(' + esc(pr.cuando) + ')</em>' : '') + '</b>' +
         (det.length ? '<em>' + esc(det.join(' · ')) + '</em>' : '') + '</div>';
     }
     if (e.consenso) {
       var c = e.consenso;
       h += '<div class="detfund-fila"><span>Analyst consensus</span><b>' + c.compra + ' buy · ' + c.mantener + ' hold · ' + c.venta + ' sell</b>' +
-        '<em>' + (c.periodo ? 'as of ' + esc(c.periodo) + ' · ' : '') + 'what other analysts publish, not a suggestion from this app</em></div>';
+        '<em>' + (c.periodo ? 'as of ' + esc(fechaDia(c.periodo)) + ' · ' : '') + 'what other analysts publish, not a suggestion from this app</em></div>';
     }
     h += '</div>';
   }
@@ -679,9 +679,9 @@ function pintarFundamentales(r, caja) {
         h += '<div class="detfund-fila"><span>' + esc(x.s) + '</span><b>' + esc(Number(x.peso).toFixed(2)) + '%</b></div>';
       });
       h += '</div><p class="detfund-asof">' + (ten.top10Pct !== null && ten.top10Pct !== undefined ? 'top 10 = ' + esc(ten.top10Pct) + '% · ' : '') +
-        esc(ten.total) + ' holdings · as of ' + esc(ten.fecha) + ', source ' + esc(ten.fuente) + '</p>';
+        esc(ten.total) + ' holdings · as of ' + esc(fechaDia(ten.fecha)) + ', source ' + esc(ten.fuente) + '</p>';
     } else if (ten.total) {
-      h += '<p class="detfund-asof">' + esc(ten.total) + ' holdings (as of ' + esc(ten.fecha) + ', source ' + esc(ten.fuente) + ') · top holdings not loaded</p>';
+      h += '<p class="detfund-asof">' + esc(ten.total) + ' holdings (as of ' + esc(fechaDia(ten.fecha)) + ', source ' + esc(ten.fuente) + ') · top holdings not loaded</p>';
     }
   }
   (r.notas || []).forEach(function (n) {
@@ -1218,7 +1218,7 @@ function indicesNota(cuando) {
   if (!cuando || isNaN(d.getTime())) return '';
   var hoy = new Date();
   var mismoDia = d.getFullYear() === hoy.getFullYear() && d.getMonth() === hoy.getMonth() && d.getDate() === hoy.getDate();
-  var hora = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  var hora = horaTxt(d);
   var meses = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return 'As of ' + (mismoDia ? '' : meses[d.getMonth()] + ' ' + d.getDate() + ', ') + hora + '. May be delayed.';
 }

@@ -24,9 +24,7 @@ function syncEnCurso() {
 return syncTodoEnCurso || ibkrSyncEnCurso || csEnCurso || bnbEnCurso;
 }
 function fechaCortaMs(ms) {
-var d = new Date(ms);
-function p2(n) { return (n < 10 ? '0' : '') + n; }
-return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+return fechaHora(ms);
 }
 // La linea "Ultima sincronizacion: ..." de las pantallas IBKR y Schwab era
 // identica en las dos (auditoria 19/08/2026); el Diagnostico usa su propio

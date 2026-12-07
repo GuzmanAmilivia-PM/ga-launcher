@@ -11,7 +11,7 @@ var src = [
 ].join('\n');
 ok(/function htmlCrecimientoTotal/.test(src), 'encuentro htmlCrecimientoTotal');
 var ctx = { Number: Number, isFinite: isFinite, String: String, esc: function (s) { return String(s); }, mask: function (s) { return s; },
-  fmtUsdEnt: function (n) { return 'US$ ' + Math.round(Number(n)).toLocaleString('en-US'); }, fechaCortaMs: function () { return '30/01'; } };
+  fmtUsdEnt: function (n) { return 'US$ ' + Math.round(Number(n)).toLocaleString('en-US'); }, fechaCortaMs: function () { return '30/01'; }, fechaDia: global.fechaDia };
 vm.createContext(ctx); vm.runInContext(src, ctx);
 
 // Numeros INVENTADOS (24/09/2026: este repo es publico; eran los reales).

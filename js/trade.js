@@ -179,8 +179,7 @@ if (opsRango === '3m') return opsIso(new Date(hoy.getFullYear(), hoy.getMonth() 
 return '';
 }
 function opsFechaTxt(iso) {
-var p = String(iso || '').split('-');
-return p.length === 3 ? (p[2] + '/' + p[1] + '/' + p[0]) : String(iso || '');
+return fechaDia(iso);
 }
 // Delegado en fmt (nucleo.js): misma etiqueta USD, mismo redondeo y ojito;
 // solo cambia que aca un null cuenta como 0 (son sumas de montos).
@@ -568,7 +567,7 @@ function fechaResultado(ymd) {
 var d = new Date(String(ymd) + 'T12:00:00');
 if (isNaN(d.getTime())) return String(ymd);
 var dias = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-return dias[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1);
+return dias[d.getDay()] + ', ' + FECHA_MES[d.getMonth()] + ' ' + d.getDate();
 }
 function usd(n) { return 'US$ ' + String(n); }
 function renderResultados(data) {

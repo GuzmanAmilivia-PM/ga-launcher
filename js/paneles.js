@@ -753,7 +753,7 @@ h += '</div>';
 // Solo lo que hace falta para leer los tres números (9/09/2026, Guzmán:
 // "comentarios que nunca voy a leer"): desde cuándo, sobre cuánto, y que
 // los bancos quedan afuera.
-h += '<p class="capnota">Since ' + fechaCortaMs(c.desde) + ', over ' +
+h += '<p class="capnota">Since ' + fechaDia(c.desde) + ', over ' +
 esc(fmtUsdEnt(c.capital)) + ' of capital. Banks (Ita\u00fa, BTG) are not included.</p>';
 return h;
 }
@@ -781,7 +781,7 @@ h += '<div><p class="lbl">' + esc(r.anio) + ' so far</p><p class="capval ' + (c.
 h += '<div><p class="lbl">Started at</p><p class="capval">' + esc(mask(fmtUsdEnt(c.base))) + '</p></div>';
 h += '<div><p class="lbl">Now</p><p class="capval">' + esc(mask(fmtUsdEnt(c.valor))) + '</p></div>';
 h += '</div>';
-h += '<p class="capnota">Since ' + fechaCortaMs(c.desde) + ', all accounts, net of deposits and withdrawals (' + esc(mask(fmtUsdEnt(c.aportes))) + ' net this year).</p>';
+h += '<p class="capnota">Since ' + fechaDia(c.desde) + ', all accounts, net of deposits and withdrawals (' + esc(mask(fmtUsdEnt(c.aportes))) + ' net this year).</p>';
 }
 pasados.forEach(function (a) {
 var pct = Number(a.pct);

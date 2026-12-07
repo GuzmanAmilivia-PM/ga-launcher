@@ -110,7 +110,7 @@ ok((h.match(/detfund-fila/g) || []).length === 7, 'cuatro indicadores + tres fil
 console.log('\nB) lo que se espera hacia adelante');
 ok(/Looking forward/.test(h), 'la seccion existe');
 ok(/Forward P\/E<\/span><b>22\.9x/.test(h) && /forward PEG 1\.34/.test(h), 'PER y PEG a futuro');
-ok(/Next earnings/.test(h) && /2026-10-28/.test(h) && /after close/.test(h), 'la proxima fecha de resultados');
+ok(/Next earnings/.test(h) && /Oct 28, 2026/.test(h) && /after close/.test(h), 'la proxima fecha de resultados');
 ok(/EPS 3\.55 expected/.test(h) && /revenue 75\.8B/.test(h), 'con lo que se espera de beneficio y ventas');
 ok(/64 buy · 5 hold · 0 sell/.test(h), 'el consenso de analistas');
 ok(/not a suggestion from this app/.test(h), 'aclarando que es de terceros: la app describe, no recomienda');
@@ -195,11 +195,11 @@ var h7 = caja7.innerHTML;
 ok(/What to read here/.test(h7) && /P\/S vs\. history/.test(h7), 'arranca por que multiplo manda para ESTE fondo');
 // La linea de CABECERA exacta (la de las tenencias tambien dice "as of", asi que
 // un assert suelto pasaria con la cabecera borrada).
-ok(/<p class="detfund-asof">as of 2026-09-14, source stockanalysis\.com<\/p>/.test(h7), 'la fecha y la fuente van a la vista, arriba: son datos a mano');
+ok(/<p class="detfund-asof">as of Sep 14, 2026, source stockanalysis\.com<\/p>/.test(h7), 'la fecha y la fuente van a la vista, arriba: son datos a mano');
 ok(/42\.5x/.test(h7) && /historical range not loaded/.test(h7), 'el PER con su contexto honesto');
 ok(/>not loaded</.test(h7), 'lo que no se vio dice "not loaded", no un numero');
 ok(/Top holdings/.test(h7) && /NVDA<\/span><b>22\.10%/.test(h7) && /TSM<\/span><b>9\.75%/.test(h7), 'el top 5 con sus pesos');
-ok(/26 holdings · as of 2026-09-14/.test(h7), 'y cuantas tenencias tiene, con fecha');
+ok(/26 holdings · as of Sep 14, 2026/.test(h7), 'y cuantas tenencias tiene, con fecha');
 ok(!/top 10 =/.test(h7), 'el peso del top 10 no se vio: no se escribe');
 ok(/Cyclical sector/.test(h7), 'el aviso ciclico llega como nota');
 ok(!/detfund-viejo/.test(h7), 'a los 6 dias nada se atenua');
@@ -219,7 +219,7 @@ var SIN_TOP = JSON.parse(JSON.stringify(FICHA_ETF));
 SIN_TOP.etf.tenencias.top = null;
 var caja9 = m7.nuevoElem();
 m7.api.pintar(SIN_TOP, caja9);
-ok(/26 holdings \(as of 2026-09-14, source stockanalysis\.com\) · top holdings not loaded/.test(caja9.innerHTML), 'sin top cargado no se inventa ninguna lista');
+ok(/26 holdings \(as of Sep 14, 2026, source stockanalysis\.com\) · top holdings not loaded/.test(caja9.innerHTML), 'sin top cargado no se inventa ninguna lista');
 
 // Una accion comun NO trae `etf`: su ficha sigue igual que antes.
 var caja10 = m7.nuevoElem();
@@ -316,17 +316,17 @@ var mJ = montar();
 var cajaJ = mJ.nuevoElem();
 mJ.api.pintar(ATRASADA, cajaJ);
 var hJ = cajaJ.innerHTML;
-ok(/<p class="detfund-aviso"><b>Out of date\.<\/b> These ratios use financial statements through 2026-06-28\. The quarter ended 2026-09-30 has already been reported/.test(hJ),
+ok(/<p class="detfund-aviso"><b>Out of date\.<\/b> These ratios use financial statements through Jun 28, 2026\. The quarter ended Sep 30, 2026 has already been reported/.test(hJ),
   'el aviso dice hasta que balance llegan los multiplos y cual ya se publico');
 ok(hJ.indexOf('detfund-aviso') < hJ.indexOf('detfund-tabla'), 'y va ARRIBA de la tabla: se lee antes que el numero');
 ok(/<div class="detfund-tabla detfund-viejo">/.test(hJ), 'la tabla se atenua, como la ficha vieja de un ETF');
 ok(/27\.7x/.test(hJ), 'el numero del proveedor sigue a la vista: el atraso se avisa, no se tapa ni se corrige');
-ok(!/financial statements through 2026-06-28, source Finnhub/.test(hJ), 'la fecha no se repite abajo cuando ya la dijo el aviso');
+ok(!/financial statements through Jun 28, 2026, source Finnhub/.test(hJ), 'la fecha no se repite abajo cuando ya la dijo el aviso');
 ok(/Forward P\/E<\/span><b class="detfund-viejo">22\.9x<\/b>/.test(hJ), 'el PER a futuro vencido se atenua');
-ok(/<em class="detfund-alerta">Out of date: unchanged since 2026-09-24, before the last earnings report \(2026-10-14\)<\/em>/.test(hJ),
+ok(/<em class="detfund-alerta">Out of date: unchanged since Sep 24, 2026, before the last earnings report \(Oct 14, 2026\)<\/em>/.test(hJ),
   'y dice desde cuando no cambia y que es anterior al ultimo balance');
 ok(/<em>forward PEG 1\.34<\/em>/.test(hJ), 'el PEG sigue en su renglon');
-ok(/as of 2026-08-01 · what other analysts publish/.test(hJ), 'el consenso dice de que mes es');
+ok(/as of Aug 1, 2026 · what other analysts publish/.test(hJ), 'el consenso dice de que mes es');
 
 // Al dia: la fecha va chica, debajo de la tabla, y nada se atenua.
 var AL_DIA = JSON.parse(JSON.stringify(FICHA));
@@ -340,16 +340,16 @@ AL_DIA.estimaciones.ultimoReporte = '2026-10-28';
 var cajaJ2 = mJ.nuevoElem();
 mJ.api.pintar(AL_DIA, cajaJ2);
 var hJ2 = cajaJ2.innerHTML;
-ok(/<p class="detfund-asof">financial statements through 2026-09-30, source Finnhub<\/p>/.test(hJ2), 'al dia: la fecha de los balances, discreta, debajo de la tabla');
+ok(/<p class="detfund-asof">financial statements through Sep 30, 2026, source Finnhub<\/p>/.test(hJ2), 'al dia: la fecha de los balances, discreta, debajo de la tabla');
 ok(!/detfund-aviso/.test(hJ2) && !/detfund-viejo/.test(hJ2) && !/Out of date/.test(hJ2), 'sin aviso y sin atenuar');
-ok(/<em>unchanged since 2026-11-03<\/em>/.test(hJ2), 'un PER a futuro quieto pero posterior al balance: la fecha, sin alarma');
+ok(/<em>unchanged since Nov 3, 2026<\/em>/.test(hJ2), 'un PER a futuro quieto pero posterior al balance: la fecha, sin alarma');
 
 // "Por lo menos desde": el registro nacio ese dia y no se sabe cuanto llevaba.
 var COTA = JSON.parse(JSON.stringify(AL_DIA));
 COTA.estimaciones.forwardDesdeExacto = false;
 var cajaJ3 = mJ.nuevoElem();
 mJ.api.pintar(COTA, cajaJ3);
-ok(/unchanged since at least 2026-11-03/.test(cajaJ3.innerHTML), 'una cota se dice como cota');
+ok(/unchanged since at least Nov 3, 2026/.test(cajaJ3.innerHTML), 'una cota se dice como cota');
 
 // Uno que se mueve todos los dias no lleva fecha: seria ruido.
 var VIVO = JSON.parse(JSON.stringify(AL_DIA));

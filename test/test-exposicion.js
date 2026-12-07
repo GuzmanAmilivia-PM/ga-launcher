@@ -8,6 +8,7 @@
 // INVENTADOS (el repo es publico).
 var fs = require('fs');
 var path = require('path');
+require('./_ruta');
 
 var asserts = 0, fallos = 0;
 function ok(cond, msg) {
@@ -87,7 +88,7 @@ ok(/expbar-dir" style="width:50\.0%"/.test(h) && /expbar-fondo" style="width:25\
 ok(h.indexOf('<i class="expbar-fondo" style="width:100.0%"></i>') !== -1 && !/NVDA[\s\S]*?expbar-dir[\s\S]*?META/.test(h), 'NVIDIA sin tramo directo: la barra entera es de fondos');
 ok(h.indexOf('Constellation &lt;Software>') !== -1, 'el nombre pasa por esc');
 ok(/VOO 52% seen \(as of Aug 31\), QQQ 72% seen \(as of Sep 22\)/.test(h), 'cuanto de cada fondo se ve y de cuando es la lista');
-ok(/figures are a floor/.test(h) && /Source: stockanalysis\.com, loaded 2026-09-24/.test(h), 'dice que es un piso, la fuente y la carga');
+ok(/figures are a floor/.test(h) && /Source: stockanalysis\.com, loaded Sep 24, 2026/.test(h), 'dice que es un piso, la fuente y la carga');
 ok(/% of the whole portfolio/.test(h), 'aclara sobre que se mide el %');
 
 console.log('\nC) el ojito, un fondo sin lista, y los fallos');

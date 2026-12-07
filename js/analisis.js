@@ -58,8 +58,7 @@ return (Math.round(x * (dec === 1 ? 1000 : 100)) / (dec === 1 ? 10 : 1)).toFixed
 }
 function anaFecha(ms) {
 if (!ms) return '';
-var d = new Date(ms);
-return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear();
+return fechaDia(ms);
 }
 
 // El desglose del puntaje: de donde sale el numero. Cada chequeo aporta su

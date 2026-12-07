@@ -59,7 +59,7 @@ function expNotaFondos(r, intro) {
     h += '<p class="capnota">' + intro + ' Through funds counts each fund’s 25 largest holdings, so those figures are a floor: ' +
       fondos.map(function (f) {
         return esc(f.s) + ' ' + Math.round(Number(f.visto) || 0) + '% seen (as of ' + expFecha(f.fecha) + ')';
-      }).join(', ') + '. Source: ' + esc(r.fuente) + ', loaded ' + esc(r.cargado) + '.</p>';
+      }).join(', ') + '. Source: ' + esc(r.fuente) + ', loaded ' + esc(fechaDia(r.cargado)) + '.</p>';
   } else {
     h += '<p class="capnota">' + intro + ' No funds to look into: only direct holdings.</p>';
   }

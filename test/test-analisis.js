@@ -216,7 +216,7 @@ ok(/Sectors, looking inside each ETF/.test(hd) && /Technology/.test(hd) && /41\.
 ok(/Measured over the 84\.0% of your equity/.test(hd), 'con cobertura parcial, se dice sobre cuanto se midio');
 ok(/anachk riesgo/.test(hd) && /anachk atencion/.test(hd) && /anachk ok/.test(hd), 'los tres estados pintan su color');
 ok(/Largest single company/.test(hd) && /NVDA is 33\.3%/.test(hd), 'titulo y detalle salen tal cual del backend');
-ok(/10\/02\/2026/.test(hd) && /05\/04\/2026/.test(hd), 'las fechas de la peor caida, en dd/mm/aaaa');
+ok(/Feb 10, 2026/.test(hd) && /Apr 5, 2026/.test(hd), 'las fechas de la peor caida, en el formato de la app');
 // D9: la peor caida ya no viaja sola. Lo que detalla el bloque lo prueba
 // test-caida.js; aca solo se verifica que la pagina lo INCLUYA — si alguien
 // saca la llamada, las fechas de arriba seguirian pasando y el bloque
@@ -311,8 +311,8 @@ var hk = mt.elem('anxBody').innerHTML;
 ok(/Thesis by position/.test(hk) && /Companies above 5\.0% of what’s invested/.test(hk) && /after 120 days/.test(hk),
   'el bloque dice desde que peso se pide y cuando vence');
 ok(/anates sin">[\s\S]*?NVDA[\s\S]*?15\.8%[\s\S]*?No thesis yet/.test(hk), 'sin tesis: en rojo y dicho');
-ok(/anates ok">[\s\S]*?META[\s\S]*?Reviewed 10\/11\/2026</.test(hk), 'con tesis vigente: la fecha de la ultima revision');
-ok(/anates vencida">[\s\S]*?KO[\s\S]*?Reviewed 01\/06\/2026 — due for review/.test(hk), 'vencida: lo dice');
+ok(/anates ok">[\s\S]*?META[\s\S]*?Reviewed Nov 10, 2026</.test(hk), 'con tesis vigente: la fecha de la ultima revision');
+ok(/anates vencida">[\s\S]*?KO[\s\S]*?Reviewed Jun 1, 2026 — due for review/.test(hk), 'vencida: lo dice');
 ok(hk.indexOf('Thesis by position') > hk.indexOf('anachk') && hk.indexOf('Thesis by position') < hk.indexOf('Distance from your high'),
   'va despues de los chequeos y antes de la distancia al maximo');
 ok(!/below cost/.test(hk) && !/below their cost/.test(hk), 'sin posiciones caidas (backend de la primera tanda) no se habla de costo');
@@ -327,7 +327,7 @@ mt.api.renderDetalle(CAIDAS);
 var hc = mt.elem('anxBody').innerHTML;
 ok(/Companies above 5\.0% of what’s invested, and bets 30% or more below their cost\./.test(hc), 'el encabezado nombra los dos motivos');
 ok(/anates sin">[\s\S]*?BABA[\s\S]*?2\.1%[\s\S]*?No thesis yet · 35% below cost/.test(hc), 'la caida se dice en la fila');
-ok(/PYPL[\s\S]*?Reviewed 10\/11\/2026 · 55% below cost/.test(hc), 'tambien en una ya revisada');
+ok(/PYPL[\s\S]*?Reviewed Nov 10, 2026 · 55% below cost/.test(hc), 'tambien en una ya revisada');
 ok(!/NVDA[^<]*<\/span><b>15\.8%<\/b><em>No thesis yet ·/.test(hc), 'y la que entra solo por peso no dice nada de costo');
 mt.api.renderDetalle(CON_TESIS);
 var bts = mt.elem('anxBody')._botones['data-tesis'];

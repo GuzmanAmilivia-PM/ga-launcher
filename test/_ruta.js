@@ -69,3 +69,11 @@ function bloque(html, desde, hasta) {
 
 module.exports = {
   leerIndexCrudo: leerIndexCrudo, RUTA: RUTA, INDEX: INDEX, leerIndex: leerIndex, bloque: bloque };
+
+// Las fechas de nucleo.js (7/12/2026), las de verdad: casi todos los arneses
+// evaluan un pedazo suelto de la app y medio js/ las llama.
+(function () {
+  var src = require('fs').readFileSync(require('path').join(module.exports.RUTA, 'js', 'nucleo.js'), 'utf8').replace(/\r\n/g, '\n');
+  var bloque = src.slice(src.indexOf('var FECHA_MES'), src.indexOf('function fmtNum(n)'));
+  Object.assign(global, new Function(bloque + '\nreturn { FECHA_MES: FECHA_MES, fechaDia: fechaDia, fechaHora: fechaHora, horaTxt: horaTxt };')());
+})();

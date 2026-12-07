@@ -181,7 +181,7 @@ function renderRendimiento() {
 
   if (!g || g.pocos) {
     h += '<p class="capnota">Not enough history in this range yet' +
-      (g && g.desdeDisponible ? ' (it starts ' + esc(fechaCortaMs(g.desdeDisponible)) + ')' : '') + '.</p>';
+      (g && g.desdeDisponible ? ' (it starts ' + esc(fechaDia(g.desdeDisponible)) + ')' : '') + '.</p>';
   } else {
     // El titular: tus elecciones contra el indice, en puntos.
     var pp = (g.twr.pct !== null && g.spy && g.spy.pct !== null) ? g.twr.pct - g.spy.pct : null;
@@ -196,7 +196,7 @@ function renderRendimiento() {
     h += '<tr><td>Difference</td><td colspan="2"><b class="' + ((g.spy && g.spy.diferenciaUsd >= 0) ? 'up' : 'down') + '">' +
       (g.spy && g.spy.diferenciaUsd !== null ? esc(rendUsdConSigno(g.spy.diferenciaUsd)) : '&mdash;') + '</b></td></tr>';
     h += '</tbody></table>';
-    var desdeTxt = 'Since ' + fechaCortaMs(g.desde) + (g.parcial ? ' (that is where the history starts)' : '') + '.';
+    var desdeTxt = 'Since ' + fechaDia(g.desde) + (g.parcial ? ' (that is where the history starts)' : '') + '.';
     if (!rendAbierto) {
       h += '<p class="capnota">' + esc(desdeTxt) + '</p>';
     } else {
@@ -212,7 +212,7 @@ function renderRendimiento() {
       h += '<div class="apostat"><span>Net</span><b>' + esc(fmtUsdEnt(g.neto)) + '</b></div>';
       if (g.efectivo) {
         h += '<div class="apostat"><span>Cash on average</span><b>' + esc(Number(g.efectivo.promedioPct).toFixed(1)) + '%' +
-          (g.efectivo.dias < g.dias ? ' <span class="desc">since ' + esc(fechaCortaMs(g.efectivo.desde)) + '</span>' : '') + '</b></div>';
+          (g.efectivo.dias < g.dias ? ' <span class="desc">since ' + esc(fechaDia(g.efectivo.desde)) + '</span>' : '') + '</b></div>';
       }
       h += '</div>';
       h += '<div class="chartbox" style="margin-top:12px"><canvas id="rendChart"></canvas></div>';
@@ -221,7 +221,7 @@ function renderRendimiento() {
       // La lectura en una frase (U1) y lo que falta, dicho en la cara (U2).
       var nota = desdeTxt + ' From ' + fmtUsdEnt(g.base) + '.';
       if (r.indice && r.indice.nota) nota += ' Index: ' + r.indice.nota + '.';
-      if (r.historia && r.historia.importado) nota += ' History before ' + fechaCortaMs(apISOaMs(r.historia.appDesde)) + ' comes from the broker’s own records.';
+      if (r.historia && r.historia.importado) nota += ' History before ' + fechaDia(apISOaMs(r.historia.appDesde)) + ' comes from the broker’s own records.';
       nota += ' Ranges that ask for more history than there is are not offered.';
       h += '<p class="capnota">' + esc(nota) + '</p>';
     }

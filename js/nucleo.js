@@ -378,6 +378,27 @@ if (n === null || n === undefined || isNaN(n)) return '\u2014';
 var r = Math.round(n);
 return (r < 0 ? '\u2212' : '') + 'USD ' + Math.abs(r).toLocaleString('en-US');
 }
+// Las fechas de toda la app, en un solo formato (7/12/2026): "Dec 7, 2026".
+// Antes convivian 07/12/2026, 2026-12-07 y Dec 7. Recibe milisegundos o
+// 'AAAA-MM-DD'; este ultimo se arma con los componentes, sin pasar por Date: en
+// UTC-3 new Date('2026-12-07') cae el 6. Lo que no es una fecha vuelve como vino.
+var FECHA_MES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fechaDia(x) {
+if (x === null || x === undefined || x === '') return '';
+var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(x));
+if (m && FECHA_MES[m[2] - 1]) return FECHA_MES[m[2] - 1] + ' ' + Number(m[3]) + ', ' + m[1];
+var d = new Date(Number(x));
+return isNaN(d.getTime()) ? String(x) : FECHA_MES[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+}
+// Con hora, para lo que paso hace poco: "Dec 7, 9:26 AM".
+function fechaHora(ms) {
+var d = new Date(ms);
+return FECHA_MES[d.getMonth()] + ' ' + d.getDate() + ', ' + horaTxt(d);
+}
+function horaTxt(d) {
+var h = d.getHours();
+return (h % 12 || 12) + ':' + ('0' + d.getMinutes()).slice(-2) + (h < 12 ? ' AM' : ' PM');
+}
 function fmtNum(n) {
 if (n === null || n === undefined || n === '') return '\u2014';
 // Era el UNICO numero de toda la app sin pasar por toLocaleString (miles sin

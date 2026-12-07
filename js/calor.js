@@ -96,9 +96,8 @@ h += '</div>';
 // La nota NO es relleno: sin ella el numero se lee como el cambio del
 // patrimonio, que es otra cosa y siempre mas grande.
 // Fecha SIN hora: fechaCortaMs trae la hora (sirve para "ultima sync"), y en
-// una fecha de cierre de año "30/12 12:00" solo estorba.
-var dDesde = new Date(c.desde);
-var desdeTxt = ('0' + dDesde.getDate()).slice(-2) + '/' + ('0' + (dDesde.getMonth() + 1)).slice(-2) + '/' + dDesde.getFullYear();
+// una fecha de cierre de año la hora solo estorba.
+var desdeTxt = fechaDia(c.desde);
 h += '<p class="capnota">From ' + desdeTxt + ' to today. This is the return on your ' +
 'investments <b>net of what you contributed</b>: your net worth went up ' +
 signoPct(c.bruto, 1) + ', but ' + esc(fmtUsdEnt(c.aportes)) + ' of that you put in yourself, you didn&rsquo;t earn it. ' +

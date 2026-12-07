@@ -85,7 +85,7 @@ function renderLibro() {
       // ≈: lo estimo el Worker (costo promedio o la hoja Ventas de Guzman), no
       // lo informo el broker (A33). El aviso de abajo dice de donde sale.
       var aprox = res !== null && res !== undefined && v.resultadoFuente && v.resultadoFuente !== 'broker';
-      h += '<tr><td>' + esc(v.symbol) + ' <em>' + esc(v.broker) + (v.fuente === 'app' ? ' · app' : '') + '</em><span class="libfecha">' + esc(v.fecha) + '</span></td>' +
+      h += '<tr><td>' + esc(v.symbol) + ' <em>' + esc(v.broker) + (v.fuente === 'app' ? ' · app' : '') + '</em><span class="libfecha">' + esc(fechaDia(v.fecha)) + '</span></td>' +
         '<td>' + libMonto(v.importe) + '</td>' +
         '<td>' + (res === null || res === undefined ? '—' : '<b class="' + (res >= 0 ? 'up' : 'down') + '">' + (aprox ? '≈ ' : '') + libMonto(res) + '</b>') + '</td></tr>';
     });
