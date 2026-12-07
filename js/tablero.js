@@ -1193,11 +1193,19 @@ function dejarHoldingsEnEspera(list) {
   holdEnEspera = true;
   return true;
 }
+// La insignia de cada indice (7/12/2026, pedido de Guzman): un indice no tiene
+// logo por ticker como una accion, asi que se dibuja aca, sin bajar nada: 500 y
+// 30 son cuantas empresas tiene. Uno que no este en la tabla va con sus letras.
+var INDICE_INSIGNIA = { SPX: { txt: '500', clase: 'ind-spx' }, IXIC: { txt: 'N', clase: 'ind-ixic' }, DJI: { txt: '30', clase: 'ind-dji' } };
+function insigniaIndiceHtml(sym) {
+  var i = INDICE_INSIGNIA[sym];
+  return '<span class="holdav indice' + (i ? ' ' + i.clase : '') + '" aria-hidden="true">' + esc(i ? i.txt : (sym.length <= 3 ? sym : sym.slice(0, 2))) + '</span>';
+}
 function filaIndiceHtml(x) {
   var sym = String(x.symbol || '');
   var pct = (x.cambioPct === null || x.cambioPct === undefined || x.cambioPct === '') ? NaN : Number(x.cambioPct);
   var chg = (x.cambio === null || x.cambio === undefined || x.cambio === '') ? NaN : Number(x.cambio);
-  return '<td><span class="holdcell"><span class="holdav indice">' + esc(sym.length <= 3 ? sym : sym.slice(0, 2)) + '</span>' +
+  return '<td><span class="holdcell">' + insigniaIndiceHtml(sym) +
     '<span class="holdid"><span class="sym">' + esc(x.nombre || sym) + '</span><span class="desc">' + esc(sym) + '</span></span></span></td>' +
     '<td class="col-spark">' + sparkSvg(x.serie) + '</td>' +
     // Sin % no se inventa un 0: se dice que no hay dato, como en una posicion.

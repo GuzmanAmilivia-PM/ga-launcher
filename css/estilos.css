@@ -764,6 +764,8 @@ html.light .wl-detalle { background: rgba(20,40,80,.035); }
 .hm-tab.hm-activa { opacity: 1; }
 .hm-tab:not(.hm-activa) .chev { display: none; }
 .holdav.indice { font-size: 9.5px; letter-spacing: 0; }
+.holdav.ind-spx, .holdav.ind-ixic, .holdav.ind-dji { color: #fff; font-size: 14px; }
+.holdav.ind-spx { background: #c8102e; } .holdav.ind-ixic { background: #0077a8; font-size: 17px; } .holdav.ind-dji { background: #1f3fa8; font-size: 15px; }
 #idxNota { margin: 8px 0 0; }
 /* El grafico propio de la Watchlist (velas.js, 5/12/2026) y su barra: los
    rangos a la izquierda y, a la derecha, el boton que pasa al de TradingView.
