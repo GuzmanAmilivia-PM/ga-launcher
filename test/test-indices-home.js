@@ -93,7 +93,7 @@ ok(/col-pct">\+586\.24</.test(m.api.filaIndiceHtml(RES.indices[1])), 'una suba l
 var f2 = m.api.filaIndiceHtml(RES.indices[2]);
 ok(/not priced/.test(f2) && !/0\.00%/.test(f2) && /col-pct"><\/td>/.test(f2), 'sin % no se inventa un 0: dice que no hay dato');
 ok(m.api.filaIndiceHtml({ symbol: '<b>X', nombre: '<i>N', precio: 1 }).indexOf('<b>X') === -1, 'lo que viene del servidor pasa por esc()');
-ok(/holdav indice ind-spx"[^>]*>500</.test(m.api.filaIndiceHtml({ symbol: 'SPX' })) && /ind-ixic"[^>]*>N</.test(m.api.filaIndiceHtml({ symbol: 'IXIC' })) && /ind-dji"[^>]*>30</.test(m.api.filaIndiceHtml({ symbol: 'DJI' })), 'cada indice lleva su insignia');
+ok(/holdav indice ind-spx"[^>]*>500</.test(m.api.filaIndiceHtml({ symbol: 'SPX' })) && /ind-ixic"[^>]*>100</.test(m.api.filaIndiceHtml({ symbol: 'IXIC' })) && /ind-dji"[^>]*>30</.test(m.api.filaIndiceHtml({ symbol: 'DJI' })), 'cada indice lleva su insignia');
 ok(/holdav indice"[^>]*>RU</.test(m.api.filaIndiceHtml({ symbol: 'RUTX' })), 'uno desconocido, sus letras');
 
 console.log('\nC) pintar la lista');

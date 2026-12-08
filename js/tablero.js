@@ -1196,7 +1196,7 @@ function dejarHoldingsEnEspera(list) {
 // La insignia de cada indice (7/12/2026, pedido de Guzman): un indice no tiene
 // logo por ticker como una accion, asi que se dibuja aca, sin bajar nada: 500 y
 // 30 son cuantas empresas tiene. Uno que no este en la tabla va con sus letras.
-var INDICE_INSIGNIA = { SPX: { txt: '500', clase: 'ind-spx' }, IXIC: { txt: 'N', clase: 'ind-ixic' }, DJI: { txt: '30', clase: 'ind-dji' } };
+var INDICE_INSIGNIA = { SPX: { txt: '500', clase: 'ind-spx' }, IXIC: { txt: '100', clase: 'ind-ixic' }, DJI: { txt: '30', clase: 'ind-dji' } };
 function insigniaIndiceHtml(sym) {
   var i = INDICE_INSIGNIA[sym];
   return '<span class="holdav indice' + (i ? ' ' + i.clase : '') + '" aria-hidden="true">' + esc(i ? i.txt : (sym.length <= 3 ? sym : sym.slice(0, 2))) + '</span>';
