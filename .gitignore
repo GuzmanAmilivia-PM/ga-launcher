@@ -14,3 +14,6 @@ Thumbs.db
 .env
 .secrets/
 *.pem
+
+# Capturas de scripts/verificar-navegador.mjs.
+.verify/
